@@ -1,0 +1,390 @@
+rules_version = '2';
+
+service cloud.firestore {
+  match /databases/{database}/documents {
+    // Global Safety Net: Default-deny catch-all
+    match /{document=**} {
+      allow read, write: if false;
+    }
+
+    // Primitive helpers
+    function isSignedIn() {
+      return request.auth != null;
+    }
+
+    function isVerifiedUser() {
+      return isSignedIn() && request.auth.token.email_verified == true;
+    }
+
+    function isValidId(id) {
+      return id is string && id.size() >= 1 && id.size() <= 128 && id.matches('^[a-zA-Z0-9_\\-]+$');
+    }
+
+    function incoming() {
+      return request.resource.data;
+    }
+
+    function existing() {
+      return resource.data;
+    }
+
+    function isAdmin() {
+      return isVerifiedUser() && (
+        request.auth.token.email == 'chethiyabandara0001@gmail.com' ||
+        exists(/databases/$(database)/documents/admins/$(request.auth.uid))
+      );
+    }
+
+    function isValidMaterialsList(materials) {
+      return materials is list
+        && materials.size() >= 1
+        && materials.size() <= 8
+        && materials[0] is string
+        && materials[0].size() >= 2
+        && materials[0].size() <= 80
+        && materials[0].matches('^[a-z0-9\\-]+$');
+    }
+
+    function isValidInquiry(data) {
+      return data.keys().hasAll([
+          'reference',
+          'fullName',
+          'companyName',
+          'email',
+          'phone',
+          'materials',
+          'quantityNotes',
+          'message',
+          'status',
+          'submittedByUid',
+          'createdAt',
+          'updatedAt'
+        ])
+        && data.keys().hasOnly([
+          'reference',
+          'fullName',
+          'companyName',
+          'email',
+          'phone',
+          'materials',
+          'quantityNotes',
+          'message',
+          'status',
+          'submittedByUid',
+          'createdAt',
+          'updatedAt'
+        ])
+        && data.reference is string
+        && data.reference.size() >= 6
+        && data.reference.size() <= 32
+        && data.reference.matches('^SL-[0-9]{6}-[0-9]{6}$')
+        && data.fullName is string
+        && data.fullName.size() >= 2
+        && data.fullName.size() <= 120
+        && data.companyName is string
+        && data.companyName.size() <= 140
+        && data.email is string
+        && data.email.size() >= 5
+        && data.email.size() <= 160
+        && data.email.matches('^[^\\s@]+@[^\\s@]+\\.[^\\s@]{2,}$')
+        && data.phone is string
+        && data.phone.size() >= 7
+        && data.phone.size() <= 30
+        && data.phone.matches('^[+0-9()\\s\\-]{7,30}$')
+        && isValidMaterialsList(data.materials)
+        && data.quantityNotes is string
+        && data.quantityNotes.size() <= 240
+        && data.message is string
+        && data.message.size() >= 10
+        && data.message.size() <= 2000
+        && data.status is string
+        && data.status in ['new', 'reviewed', 'quoted', 'closed']
+        && data.submittedByUid is string
+        && data.submittedByUid.size() <= 128
+        && data.submittedByUid.matches('^[a-zA-Z0-9_\\-]*$')
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    function isIdentityConsistentOnCreate(data) {
+      return isVerifiedUser()
+        ? data.submittedByUid == request.auth.uid
+        : (!isSignedIn() && data.submittedByUid == '');
+    }
+
+    function isImmutableFieldsPreserved() {
+      return incoming().reference == existing().reference
+        && incoming().fullName == existing().fullName
+        && incoming().companyName == existing().companyName
+        && incoming().email == existing().email
+        && incoming().phone == existing().phone
+        && incoming().materials == existing().materials
+        && incoming().quantityNotes == existing().quantityNotes
+        && incoming().message == existing().message
+        && incoming().submittedByUid == existing().submittedByUid
+        && incoming().createdAt == existing().createdAt;
+    }
+
+    // Commercial Quotation Inquiries (PII Protected)
+    match /inquiries/{inquiryId} {
+      // Strictly protect PII: only admins or the verified creator may read
+      allow get: if isValidId(inquiryId) && isVerifiedUser() && (
+        existing().submittedByUid == request.auth.uid || isAdmin()
+      );
+
+      // Secure list query enforcer: evaluates resource.data directly
+      allow list: if isVerifiedUser() && (
+        resource.data.submittedByUid == request.auth.uid || isAdmin()
+      );
+
+      // Strictly validated inquiry intake (verified signed-in buyers or guest B2B visitors)
+      allow create: if isValidId(inquiryId)
+        && isValidInquiry(incoming())
+        && incoming().status == 'new'
+        && incoming().createdAt == request.time
+        && incoming().updatedAt == request.time
+        && isIdentityConsistentOnCreate(incoming());
+
+      // Action-based update: validation helper wraps update; verified admins manage status
+      allow update: if isValidId(inquiryId)
+        && isValidInquiry(incoming())
+        && isAdmin()
+        && isImmutableFieldsPreserved()
+        && incoming().updatedAt == request.time
+        && incoming().diff(existing()).affectedKeys().hasOnly(['status', 'updatedAt']);
+
+      // Only verified admins may delete inquiries
+      allow delete: if isValidId(inquiryId) && isAdmin();
+    }
+
+    // Read-only trusted admin registry (prevents privilege escalation)
+    match /admins/{userId} {
+      allow get: if isValidId(userId) && isVerifiedUser() && request.auth.uid == userId;
+      allow list: if false;
+      allow create, update, delete: if false;
+    }
+
+    function isValidMaterialSlug(slug) {
+      return slug is string
+        && slug.size() >= 2
+        && slug.size() <= 80
+        && slug.matches('^[a-z0-9\\-]+$');
+    }
+
+    function isValidApplicationsList(apps) {
+      return apps is list
+        && apps.size() >= 1
+        && apps.size() <= 6
+        && apps[0] is string
+        && apps[0].size() >= 2
+        && apps[0].size() <= 160;
+    }
+
+    function isValidImagePayload(img) {
+      return img is string
+        && img.size() >= 5
+        && img.size() <= 2048
+        && !img.matches('^data:.*')
+        && (
+          img.matches('^/assets/[a-zA-Z0-9_\\-/\\.]+$') ||
+          img.matches('^/api/r2/images/(materials|updates|sections)/[a-zA-Z0-9_\\-]+\\.(jpg|jpeg|png|webp)$') ||
+          img.matches('^https://[^\\s]+$')
+        );
+    }
+
+    function isValidOptionalImagePayload(img) {
+      return img is string && (img.size() == 0 || isValidImagePayload(img));
+    }
+
+    function isValidMaterialAvailability(data, slug) {
+      return data.keys().hasAll([
+          'materialSlug',
+          'index',
+          'name',
+          'availability',
+          'note',
+          'shortDescription',
+          'fullDescription',
+          'applications',
+          'imageUrl',
+          'imageAlt',
+          'published',
+          'updatedAt'
+        ])
+        && data.keys().hasOnly([
+          'materialSlug',
+          'index',
+          'name',
+          'availability',
+          'note',
+          'shortDescription',
+          'fullDescription',
+          'applications',
+          'imageUrl',
+          'imageAlt',
+          'published',
+          'updatedAt'
+        ])
+        && isValidMaterialSlug(data.materialSlug)
+        && data.materialSlug == slug
+        && data.index is string
+        && data.index.size() >= 1
+        && data.index.size() <= 10
+        && data.name is string
+        && data.name.size() >= 2
+        && data.name.size() <= 120
+        && data.availability is string
+        && data.availability in ['available', 'seasonal-limited', 'by-quotation']
+        && data.note is string
+        && data.note.size() <= 220
+        && data.shortDescription is string
+        && data.shortDescription.size() >= 2
+        && data.shortDescription.size() <= 320
+        && data.fullDescription is string
+        && data.fullDescription.size() >= 2
+        && data.fullDescription.size() <= 900
+        && isValidApplicationsList(data.applications)
+        && isValidImagePayload(data.imageUrl)
+        && data.imageAlt is string
+        && data.imageAlt.size() >= 2
+        && data.imageAlt.size() <= 220
+        && data.published is bool
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidSupplyUpdate(data) {
+      return data.keys().hasAll([
+          'title',
+          'summary',
+          'materialSlug',
+          'imageUrl',
+          'imageAlt',
+          'published',
+          'createdAt',
+          'updatedAt'
+        ])
+        && data.keys().hasOnly([
+          'title',
+          'summary',
+          'materialSlug',
+          'imageUrl',
+          'imageAlt',
+          'published',
+          'createdAt',
+          'updatedAt'
+        ])
+        && data.title is string
+        && data.title.size() >= 3
+        && data.title.size() <= 120
+        && data.summary is string
+        && data.summary.size() >= 10
+        && data.summary.size() <= 600
+        && isValidMaterialSlug(data.materialSlug)
+        && isValidOptionalImagePayload(data.imageUrl)
+        && data.imageAlt is string
+        && data.imageAlt.size() <= 220
+        && data.published is bool
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    // Public non-PII material catalog, seasonal availability & device-uploaded images (admin-managed)
+    match /materialAvailability/{materialSlug} {
+      allow get: if isValidMaterialSlug(materialSlug) && (existing().published == true || isAdmin());
+      allow list: if resource.data.published == true || isAdmin();
+      allow create: if isValidMaterialSlug(materialSlug)
+        && isAdmin()
+        && isValidMaterialAvailability(incoming(), materialSlug)
+        && incoming().updatedAt == request.time;
+      allow update: if isValidMaterialSlug(materialSlug)
+        && isAdmin()
+        && isValidMaterialAvailability(incoming(), materialSlug)
+        && incoming().updatedAt == request.time
+        && incoming().materialSlug == existing().materialSlug;
+      allow delete: if isValidMaterialSlug(materialSlug) && isAdmin();
+    }
+
+    // Public non-PII admin-published commercial supply updates & images
+    match /supplyUpdates/{updateId} {
+      allow get: if isValidId(updateId) && (existing().published == true || isAdmin());
+      allow list: if resource.data.published == true || isAdmin();
+      allow create: if isValidId(updateId)
+        && isAdmin()
+        && isValidSupplyUpdate(incoming())
+        && incoming().createdAt == request.time
+        && incoming().updatedAt == request.time;
+      allow update: if isValidId(updateId)
+        && isAdmin()
+        && isValidSupplyUpdate(incoming())
+        && incoming().createdAt == existing().createdAt
+        && incoming().updatedAt == request.time;
+      allow delete: if isValidId(updateId) && isAdmin();
+    }
+
+    function isValidSiteSectionImage(data, slotId) {
+      return data.keys().hasAll([
+          'slotId',
+          'page',
+          'sectionLabel',
+          'imageUrl',
+          'imageAlt',
+          'kicker',
+          'title',
+          'subtitle',
+          'ctaLabel',
+          'badgeText',
+          'updatedAt'
+        ])
+        && data.keys().hasOnly([
+          'slotId',
+          'page',
+          'sectionLabel',
+          'imageUrl',
+          'imageAlt',
+          'kicker',
+          'title',
+          'subtitle',
+          'ctaLabel',
+          'badgeText',
+          'updatedAt'
+        ])
+        && isValidMaterialSlug(data.slotId)
+        && data.slotId == slotId
+        && data.page is string
+        && data.page in ['global', 'home', 'products', 'about', 'process', 'contact']
+        && data.sectionLabel is string
+        && data.sectionLabel.size() >= 2
+        && data.sectionLabel.size() <= 140
+        && isValidOptionalImagePayload(data.imageUrl)
+        && data.imageAlt is string
+        && data.imageAlt.size() <= 220
+        && data.kicker is string
+        && data.kicker.size() <= 120
+        && data.title is string
+        && data.title.size() <= 240
+        && data.subtitle is string
+        && data.subtitle.size() <= 900
+        && data.ctaLabel is string
+        && data.ctaLabel.size() <= 120
+        && data.badgeText is string
+        && data.badgeText.size() <= 400
+        && data.updatedAt is timestamp;
+    }
+
+    // Public non-PII page & section images and text managed by administrators
+    match /siteImages/{slotId} {
+      allow get: if isValidMaterialSlug(slotId);
+      allow list: if true;
+      allow create: if isValidMaterialSlug(slotId)
+        && isAdmin()
+        && isValidSiteSectionImage(incoming(), slotId)
+        && incoming().updatedAt == request.time;
+      allow update: if isValidMaterialSlug(slotId)
+        && isAdmin()
+        && isValidSiteSectionImage(incoming(), slotId)
+        && incoming().updatedAt == request.time
+        && incoming().slotId == existing().slotId;
+      allow delete: if isValidMaterialSlug(slotId) && isAdmin();
+    }
+  }
+}
