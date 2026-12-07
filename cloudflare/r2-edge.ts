@@ -68,7 +68,24 @@ const ALLOWED_CATEGORIES = new Set<R2UploadCategory>([
 ]);
 const SAFE_OBJECT_KEY_REGEX =
   /^(sanduwara\/)?(materials|updates|sections|site-sections|supply-updates)\/[a-zA-Z0-9._-]+\.(jpg|jpeg|png|webp|avif)$/;
-const BOOTSTRAP_ADMIN_EMAIL = 'chethiyabandara0001@gmail.com';
+const BOOTSTRAP_ADMIN_EMAILS = [
+  'chethiyabandara0001@gmail.com',
+  'cnishamal@gmail.com',
+];
+
+const CORS_HEADERS: Record<string, string> = {
+  'access-control-allow-origin': '*',
+  'access-control-allow-methods': 'GET, POST, PUT, DELETE, OPTIONS',
+  'access-control-allow-headers':
+    'Content-Type, Authorization, X-Upload-Folder, X-Upload-Filename, X-Upload-Content-Type',
+};
+
+export function corsPreflightResponse(): Response {
+  return new Response(null, {
+    status: 204,
+    headers: CORS_HEADERS,
+  });
+}
 
 export function jsonResponse(
   body: unknown,
@@ -78,6 +95,7 @@ export function jsonResponse(
   return new Response(JSON.stringify(body), {
     status,
     headers: {
+      ...CORS_HEADERS,
       'content-type': 'application/json; charset=utf-8',
       'cache-control': cacheControl,
     },
@@ -580,7 +598,7 @@ export async function verifyEdgeFirebaseAdminToken(
         reason: 'Verified email address is required.',
       };
     }
-    if (user.email.toLowerCase() === BOOTSTRAP_ADMIN_EMAIL) {
+    if (BOOTSTRAP_ADMIN_EMAILS.includes(user.email.toLowerCase().trim())) {
       return { authorized: true, uid: user.localId, email: user.email };
     }
 

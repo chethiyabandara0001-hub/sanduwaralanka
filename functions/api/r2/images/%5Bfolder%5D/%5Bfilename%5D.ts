@@ -1,5 +1,6 @@
 import {
   CloudflarePagesContext,
+  corsPreflightResponse,
   deleteEdgeObjectFromR2,
   getEdgeObjectFromR2,
   getEdgeR2Status,
@@ -7,6 +8,10 @@ import {
   jsonResponse,
   verifyEdgeFirebaseAdminToken,
 } from '../../../../../cloudflare/r2-edge';
+
+export function onRequestOptions(): Response {
+  return corsPreflightResponse();
+}
 
 function extractObjectKey(params: Record<string, string | string[]>): string {
   const folder = typeof params['folder'] === 'string' ? params['folder'] : '';
@@ -25,12 +30,16 @@ export async function onRequestGet(context: CloudflarePagesContext): Promise<Res
   }
 
   try {
-    const obj = await getEdgeObjectFromR2(context.env, objectKey);
+    let obj = await getEdgeObjectFromR2(context.env, objectKey);
+    if (!obj && !objectKey.startsWith('sanduwara/')) {
+      obj = await getEdgeObjectFromR2(context.env, `sanduwara/${objectKey}`);
+    }
     if (!obj) {
       return jsonResponse({error: 'Image not found in Cloudflare R2.'}, 404);
     }
 
     const headers = new Headers({
+      'access-control-allow-origin': '*',
       'content-type': obj.contentType,
       'cache-control': 'public, max-age=31536000, immutable',
       'x-content-type-options': 'nosniff',
@@ -69,7 +78,14 @@ export async function onRequestDelete(context: CloudflarePagesContext): Promise<
   }
 
   try {
-    const deleted = await deleteEdgeObjectFromR2(context.env, objectKey);
+    let deleted = await deleteEdgeObjectFromR2(context.env, objectKey);
+    if (!objectKey.startsWith('sanduwara/')) {
+      const prefixedDeleted = await deleteEdgeObjectFromR2(
+        context.env,
+        `sanduwara/${objectKey}`,
+      );
+      deleted = deleted || prefixedDeleted;
+    }
     return jsonResponse({deleted, key: objectKey}, 200);
   } catch {
     return jsonResponse(

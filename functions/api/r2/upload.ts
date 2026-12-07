@@ -1,5 +1,6 @@
 import {
   CloudflarePagesContext,
+  corsPreflightResponse,
   getEdgeR2Status,
   isValidR2Category,
   jsonResponse,
@@ -8,6 +9,10 @@ import {
   R2_MIN_IMAGE_BYTES,
   verifyEdgeFirebaseAdminToken,
 } from '../../../cloudflare/r2-edge';
+
+export function onRequestOptions(): Response {
+  return corsPreflightResponse();
+}
 
 export async function onRequestPost(context: CloudflarePagesContext): Promise<Response> {
   const status = getEdgeR2Status(context.env);

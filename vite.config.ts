@@ -19,7 +19,10 @@ function createLocalApiMiddleware() {
   apiApp.use((req, res, next) => {
     res.setHeader('Access-Control-Allow-Origin', '*');
     res.setHeader('Access-Control-Allow-Methods', 'GET, POST, PUT, DELETE, OPTIONS');
-    res.setHeader('Access-Control-Allow-Headers', 'Content-Type, Authorization, X-Upload-Folder, X-Upload-Filename');
+    res.setHeader(
+      'Access-Control-Allow-Headers',
+      'Content-Type, Authorization, X-Upload-Folder, X-Upload-Filename, X-Upload-Content-Type',
+    );
     res.setHeader('Alt-Svc', 'clear');
     if (req.method === 'OPTIONS') {
       res.status(204).end();
@@ -37,7 +40,7 @@ function createLocalApiMiddleware() {
   apiApp.post(
     '/api/r2/upload',
     express.raw({
-      type: ['image/jpeg', 'image/png', 'image/webp', 'image/avif', 'application/octet-stream'],
+      type: '*/*',
       limit: '25mb',
     }),
     async (req, res) => {
@@ -50,9 +53,11 @@ function createLocalApiMiddleware() {
           return;
         }
 
-        const contentTypeHeader = (req.headers['content-type'] || 'image/webp')
-          .split(';')[0]
-          .trim();
+        const requestedType =
+          typeof req.headers['x-upload-content-type'] === 'string'
+            ? req.headers['x-upload-content-type']
+            : req.headers['content-type'] || 'image/webp';
+        const contentTypeHeader = requestedType.split(';')[0].trim();
         const folderHeader =
           typeof req.headers['x-upload-folder'] === 'string'
             ? req.headers['x-upload-folder']
@@ -78,6 +83,7 @@ function createLocalApiMiddleware() {
         const message = err instanceof Error ? err.message : 'Failed to upload image to R2.';
         const statusCode =
           message.includes('Missing authentication') ||
+          message.includes('Empty authentication') ||
           message.includes('Invalid or expired') ||
           message.includes('Admin privileges required')
             ? 403
@@ -93,7 +99,10 @@ function createLocalApiMiddleware() {
       const filename = (req.params['filename'] || '').replace(/[^a-z0-9._-]/gi, '');
       const key = `sanduwara/${folder}/${filename}`;
 
-      const objectData = await getObjectFromR2(key, process.env);
+      let objectData = await getObjectFromR2(key, process.env);
+      if (!objectData) {
+        objectData = await getObjectFromR2(`${folder}/${filename}`, process.env);
+      }
       if (!objectData) {
         res.status(404).send('Image not found');
         return;
@@ -117,6 +126,7 @@ function createLocalApiMiddleware() {
       const key = `sanduwara/${folder}/${filename}`;
 
       await deleteObjectFromR2(key, process.env);
+      await deleteObjectFromR2(`${folder}/${filename}`, process.env);
       invalidatePublicStorefrontCache();
       res.status(200).json({ deleted: true, key });
     } catch (err) {

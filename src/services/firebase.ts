@@ -436,6 +436,39 @@ export function subscribeAdminMaterialsStream(
   );
 }
 
+async function postBinaryToR2Endpoint(params: {
+  idToken: string;
+  blob: Blob;
+  contentType: string;
+  folder: 'site-sections' | 'materials' | 'supply-updates';
+  filename: string;
+}): Promise<Response> {
+  const sendOnce = (token: string) =>
+    fetch('/api/r2/upload', {
+      method: 'POST',
+      headers: {
+        Authorization: `Bearer ${token}`,
+        'Content-Type': 'application/octet-stream',
+        'X-Upload-Content-Type': params.contentType,
+        'X-Upload-Folder': params.folder,
+        'X-Upload-Filename': params.filename,
+      },
+      body: params.blob,
+    });
+
+  try {
+    return await sendOnce(params.idToken);
+  } catch (err) {
+    // Retry once automatically on transient HTTP/3 QUIC or connection reset errors
+    const freshToken = (await auth.currentUser?.getIdToken(true)) || params.idToken;
+    try {
+      return await sendOnce(freshToken);
+    } catch {
+      throw err;
+    }
+  }
+}
+
 export async function uploadFileToR2(
   file: File,
   folder: 'site-sections' | 'materials' | 'supply-updates' = 'site-sections'
@@ -448,16 +481,19 @@ export async function uploadFileToR2(
   const idToken = await currentUser.getIdToken();
   const prepared = await prepareImageBlobForR2Upload(file);
 
-  const response = await fetch('/api/r2/upload', {
-    method: 'POST',
-    headers: {
-      Authorization: `Bearer ${idToken}`,
-      'Content-Type': prepared.contentType,
-      'X-Upload-Folder': folder,
-      'X-Upload-Filename': prepared.filename,
-    },
-    body: prepared.blob,
+  const response = await postBinaryToR2Endpoint({
+    idToken,
+    blob: prepared.blob,
+    contentType: prepared.contentType,
+    folder,
+    filename: prepared.filename,
   });
+
+  if (response.status === 405) {
+    throw new Error(
+      'The /api/r2/upload endpoint returned 405 (Method Not Allowed). Make sure the app is running with its API server or Cloudflare Pages Functions active.'
+    );
+  }
 
   const payload = (await response.json().catch(() => ({}))) as {
     url?: string;
@@ -489,6 +525,7 @@ export async function migrateLegacyImageToR2Storage(
 
   if (
     trimmed.startsWith('/api/r2/images/') ||
+    trimmed.startsWith('/assets/') ||
     trimmed.includes('.r2.dev/') ||
     trimmed.includes('r2.cloudflarestorage.com')
   ) {
@@ -500,21 +537,12 @@ export async function migrateLegacyImageToR2Storage(
     return trimmed;
   }
 
-  const isStaticAsset = trimmed.startsWith('/assets/');
-
-  let blob: Blob;
-  if (trimmed.startsWith('data:image/')) {
-    const res = await fetch(trimmed);
-    blob = await res.blob();
-  } else if (isStaticAsset) {
-    const res = await fetch(trimmed);
-    if (!res.ok) {
-      return trimmed;
-    }
-    blob = await res.blob();
-  } else {
+  if (!trimmed.startsWith('data:image/')) {
     return trimmed;
   }
+
+  const res = await fetch(trimmed);
+  const blob = await res.blob();
 
   const idToken = await currentUser.getIdToken();
   const contentType = blob.type || 'image/jpeg';
@@ -530,39 +558,24 @@ export async function migrateLegacyImageToR2Storage(
       .replace(/^-+|-+$/g, '')
       .slice(0, 40) || 'image';
 
-  try {
-    const uploadRes = await fetch('/api/r2/upload', {
-      method: 'POST',
-      headers: {
-        Authorization: `Bearer ${idToken}`,
-        'Content-Type': contentType,
-        'X-Upload-Folder': folder,
-        'X-Upload-Filename': `${cleanHint}.${ext}`,
-      },
-      body: blob,
-    });
+  const uploadRes = await postBinaryToR2Endpoint({
+    idToken,
+    blob,
+    contentType,
+    folder,
+    filename: `${cleanHint}.${ext}`,
+  });
 
-    if (!uploadRes.ok) {
-      // Built-in /assets/ photos are already hosted static assets and valid in Firestore rules;
-      // fall back cleanly when R2 is not configured on this environment.
-      if (isStaticAsset) {
-        return trimmed;
-      }
-      const errPayload = (await uploadRes.json().catch(() => ({}))) as { error?: string };
-      throw new Error(
-        errPayload.error ||
-          `Failed to store image in Cloudflare R2 (${uploadRes.status}).`
-      );
-    }
-
-    const data = (await uploadRes.json()) as { url?: string };
-    return data.url || trimmed;
-  } catch (err) {
-    if (isStaticAsset) {
-      return trimmed;
-    }
-    throw err;
+  if (!uploadRes.ok) {
+    const errPayload = (await uploadRes.json().catch(() => ({}))) as { error?: string };
+    throw new Error(
+      errPayload.error ||
+        `Failed to store image in Cloudflare R2 (${uploadRes.status}).`
+    );
   }
+
+  const data = (await uploadRes.json()) as { url?: string };
+  return data.url || trimmed;
 }
 
 export async function deleteR2ImageIfOwnedByApp(imageUrl: string | undefined): Promise<void> {

@@ -46,13 +46,18 @@ export function resolveR2Config(
     env['CLOUDFLARE_R2_BUCKET_NAME'] ||
     ''
   ).trim();
-  const publicBaseUrl = (
+  const rawPublicBaseUrl = (
     env['R2_PUBLIC_BASE_URL'] ||
     env['CLOUDFLARE_R2_PUBLIC_BASE_URL'] ||
     ''
   )
     .trim()
     .replace(/\/+$/, '');
+  const publicBaseUrl = rawPublicBaseUrl
+    ? /^https?:\/\//i.test(rawPublicBaseUrl)
+      ? rawPublicBaseUrl.replace(/^http:\/\//i, 'https://')
+      : `https://${rawPublicBaseUrl}`
+    : '';
 
   if (!accountId || !accessKeyId || !secretAccessKey || !bucketName) {
     return null;
