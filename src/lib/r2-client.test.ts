@@ -28,6 +28,17 @@ describe('Cloudflare R2 Client Utilities', () => {
     expect(status.configured).toBe(true);
     expect(status.bucketName).toBe('sanduwara-media');
     expect(status.publicDeliveryMode).toBe('app-proxy');
+
+    const shortVarStatus = getR2ConfigStatus({
+      R2_ACCOUNT_ID: 'acc123456',
+      R2_ACCESS_KEY_ID: 'ak_live_123',
+      R2_SECRET_ACCESS_KEY: 'sk_live_456',
+      R2_BUCKET_NAME: 'sanduwara-short',
+      R2_PUBLIC_BASE_URL: 'https://cdn.example.com/',
+    });
+    expect(shortVarStatus.configured).toBe(true);
+    expect(shortVarStatus.bucketName).toBe('sanduwara-short');
+    expect(shortVarStatus.publicDeliveryMode).toBe('custom-domain');
   });
 
   it('sanitizes upload folder and filename segments safely', () => {

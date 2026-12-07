@@ -23,11 +23,31 @@ const EMPTY_PAYLOAD_SHA256 =
 export function resolveR2Config(
   env: Record<string, string | undefined> = process.env
 ): R2StorageConfig | null {
-  const accountId = (env['CLOUDFLARE_R2_ACCOUNT_ID'] || '').trim();
-  const accessKeyId = (env['CLOUDFLARE_R2_ACCESS_KEY_ID'] || '').trim();
-  const secretAccessKey = (env['CLOUDFLARE_R2_SECRET_ACCESS_KEY'] || '').trim();
-  const bucketName = (env['CLOUDFLARE_R2_BUCKET_NAME'] || '').trim();
-  const publicBaseUrl = (env['CLOUDFLARE_R2_PUBLIC_BASE_URL'] || '')
+  const accountId = (
+    env['R2_ACCOUNT_ID'] ||
+    env['CLOUDFLARE_R2_ACCOUNT_ID'] ||
+    ''
+  ).trim();
+  const accessKeyId = (
+    env['R2_ACCESS_KEY_ID'] ||
+    env['CLOUDFLARE_R2_ACCESS_KEY_ID'] ||
+    ''
+  ).trim();
+  const secretAccessKey = (
+    env['R2_SECRET_ACCESS_KEY'] ||
+    env['CLOUDFLARE_R2_SECRET_ACCESS_KEY'] ||
+    ''
+  ).trim();
+  const bucketName = (
+    env['R2_BUCKET_NAME'] ||
+    env['CLOUDFLARE_R2_BUCKET_NAME'] ||
+    ''
+  ).trim();
+  const publicBaseUrl = (
+    env['R2_PUBLIC_BASE_URL'] ||
+    env['CLOUDFLARE_R2_PUBLIC_BASE_URL'] ||
+    ''
+  )
     .trim()
     .replace(/\/+$/, '');
 

@@ -205,7 +205,14 @@ export const AdminPage: React.FC = () => {
   }, [imagePageFilter]);
 
   const materialFilterNames = useMemo(
-    () => firebase.liveCatalogMaterials.map((m) => m.name),
+    () =>
+      Array.from(
+        new Set(
+          firebase.liveCatalogMaterials
+            .map((m) => (m.name || '').trim())
+            .filter(Boolean)
+        )
+      ),
     [firebase.liveCatalogMaterials]
   );
 
@@ -1029,8 +1036,8 @@ export const AdminPage: React.FC = () => {
                       className="px-3 py-2 rounded-xl bg-[#F9F6F0] border border-[#10281E]/15 text-xs font-medium text-[#10281E] focus:outline-none focus:ring-2 focus:ring-[#10281E]"
                     >
                       <option value="all">All Materials</option>
-                      {materialFilterNames.map((matNameOpt) => (
-                        <option key={matNameOpt} value={matNameOpt}>
+                      {materialFilterNames.map((matNameOpt, idx) => (
+                        <option key={`${matNameOpt}-${idx}`} value={matNameOpt}>
                           {matNameOpt}
                         </option>
                       ))}
@@ -1091,9 +1098,9 @@ export const AdminPage: React.FC = () => {
                   <div className="grid grid-cols-1 lg:grid-cols-12 gap-6 items-start">
                     {/* Left List Column */}
                     <div className="lg:col-span-5 space-y-3 max-h-[750px] overflow-y-auto pr-1">
-                      {filteredInquiries.map((item) => (
+                      {filteredInquiries.map((item, idx) => (
                         <button
-                          key={item.id}
+                          key={item.id || item.referenceCode || `inquiry-${idx}`}
                           type="button"
                           onClick={() => {
                             setSelectedInquiryId(item.id);
@@ -1275,9 +1282,9 @@ export const AdminPage: React.FC = () => {
                               Materials Requested
                             </span>
                             <div className="flex flex-wrap gap-2">
-                              {selectedInquiry.productsInterested.map((mat) => (
+                              {selectedInquiry.productsInterested.map((mat, idx) => (
                                 <span
-                                  key={mat}
+                                  key={`${mat}-${idx}`}
                                   className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-[#E5EFE8] text-[#10281E] text-xs font-semibold border border-[#10281E]/15"
                                 >
                                   <MatIcon className="!w-3.5 !h-3.5 !text-[14px] text-[#1E8E5A]">
@@ -1775,9 +1782,9 @@ export const AdminPage: React.FC = () => {
 
                 {/* CATALOG MATERIAL CARDS GRID */}
                 <div className="grid grid-cols-1 md:grid-cols-2 gap-6">
-                  {materials.map((mat) => (
+                  {materials.map((mat, idx) => (
                     <div
-                      key={mat.slug}
+                      key={mat.slug || mat.id || `material-${idx}`}
                       className="rounded-3xl bg-white border border-[#10281E]/12 overflow-hidden warm-card-shadow flex flex-col justify-between"
                     >
                       <div>
@@ -2369,8 +2376,8 @@ export const AdminPage: React.FC = () => {
                         onChange={(e) => setUpdCategory(e.target.value)}
                         className="w-full px-3.5 py-2.5 rounded-xl bg-[#F9F6F0] border border-[#10281E]/15 text-xs sm:text-sm text-[#10281E] font-medium"
                       >
-                        {materialFilterNames.map((matNameOpt) => (
-                          <option key={matNameOpt} value={matNameOpt}>
+                        {materialFilterNames.map((matNameOpt, idx) => (
+                          <option key={`${matNameOpt}-${idx}`} value={matNameOpt}>
                             {matNameOpt}
                           </option>
                         ))}
@@ -2488,9 +2495,9 @@ export const AdminPage: React.FC = () => {
                       </p>
                     </div>
                   ) : (
-                    updates.map((notice) => (
+                    updates.map((notice, idx) => (
                       <article
-                        key={notice.id}
+                        key={notice.id || `notice-${idx}`}
                         className="rounded-2xl bg-white border border-[#10281E]/12 p-5 sm:p-6 warm-card-shadow space-y-3"
                       >
                         <div className="flex flex-wrap items-center justify-between gap-2">

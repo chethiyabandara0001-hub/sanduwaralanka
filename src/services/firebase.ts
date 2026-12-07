@@ -364,16 +364,33 @@ export function subscribeAdminMaterialsStream(
 
       for (const [docId, customRecord] of existingMap.entries()) {
         if (!MATERIALS.some((m) => m.slug === docId)) {
+          const legacyRecord = customRecord as MaterialAvailabilityRecord & {
+            materialSlug?: string;
+            shortDescription?: string;
+            fullDescription?: string;
+            imageUrl?: string;
+            note?: string;
+          };
+          const resolvedSlug = customRecord.slug || legacyRecord.materialSlug || docId;
+          const resolvedName = customRecord.name || resolvedSlug;
+          const resolvedCategory = customRecord.category || 'Raw Material';
           merged.push({
             ...customRecord,
+            id: docId,
+            slug: resolvedSlug,
+            name: resolvedName,
+            category: resolvedCategory,
             filterCategory: customRecord.filterCategory || 'Custom Supply',
             shortTagline:
               customRecord.shortTagline ||
-              `${customRecord.category} sourced and prepared in Kurunegala, Sri Lanka.`,
+              legacyRecord.shortDescription ||
+              `${resolvedCategory} sourced and prepared in Kurunegala, Sri Lanka.`,
             description:
               customRecord.description ||
+              legacyRecord.fullDescription ||
               customRecord.leadTimeNote ||
-              `${customRecord.name} prepared for B2B wholesale supply from Dambadeniya, Kurunegala.`,
+              legacyRecord.note ||
+              `${resolvedName} prepared for B2B wholesale supply from Dambadeniya, Kurunegala.`,
             keyCharacteristics:
               Array.isArray(customRecord.keyCharacteristics) &&
               customRecord.keyCharacteristics.length > 0
@@ -387,10 +404,17 @@ export function subscribeAdminMaterialsStream(
               customRecord.commonApplications.length > 0
                 ? customRecord.commonApplications
                 : ['Commercial processing, agricultural, and wholesale B2B supply'],
+            availabilityStatus: customRecord.availabilityStatus || 'in-stock',
+            supplyFormat: customRecord.supplyFormat || 'Bulk bags or custom commercial lots',
+            moq: customRecord.moq || 'Subject to seasonal availability',
+            leadTimeNote: customRecord.leadTimeNote ?? legacyRecord.note ?? '',
             image:
-              customRecord.image || '/assets/images/bright_hero_husks_1796530132682.jpg',
-            imageAlt: customRecord.imageAlt || customRecord.name,
+              customRecord.image ||
+              legacyRecord.imageUrl ||
+              '/assets/images/bright_hero_husks_1796530132682.jpg',
+            imageAlt: customRecord.imageAlt || resolvedName,
             highlightBadge: customRecord.highlightBadge || 'Direct Plantation Supply',
+            published: customRecord.published ?? true,
           });
         }
       }
@@ -471,11 +495,13 @@ export async function migrateLegacyImageToR2Storage(
     return trimmed;
   }
 
+  const isStaticAsset = trimmed.startsWith('/assets/');
+
   let blob: Blob;
   if (trimmed.startsWith('data:image/')) {
     const res = await fetch(trimmed);
     blob = await res.blob();
-  } else if (trimmed.startsWith('/assets/')) {
+  } else if (isStaticAsset) {
     const res = await fetch(trimmed);
     if (!res.ok) {
       return trimmed;
@@ -499,27 +525,39 @@ export async function migrateLegacyImageToR2Storage(
       .replace(/^-+|-+$/g, '')
       .slice(0, 40) || 'image';
 
-  const uploadRes = await fetch('/api/r2/upload', {
-    method: 'POST',
-    headers: {
-      Authorization: `Bearer ${idToken}`,
-      'Content-Type': contentType,
-      'X-Upload-Folder': folder,
-      'X-Upload-Filename': `${cleanHint}.${ext}`,
-    },
-    body: blob,
-  });
+  try {
+    const uploadRes = await fetch('/api/r2/upload', {
+      method: 'POST',
+      headers: {
+        Authorization: `Bearer ${idToken}`,
+        'Content-Type': contentType,
+        'X-Upload-Folder': folder,
+        'X-Upload-Filename': `${cleanHint}.${ext}`,
+      },
+      body: blob,
+    });
 
-  if (!uploadRes.ok) {
-    const errPayload = (await uploadRes.json().catch(() => ({}))) as { error?: string };
-    throw new Error(
-      errPayload.error ||
-        `Failed to store image in Cloudflare R2 (${uploadRes.status}).`
-    );
+    if (!uploadRes.ok) {
+      // Built-in /assets/ photos are already hosted static assets and valid in Firestore rules;
+      // fall back cleanly when R2 is not configured on this environment.
+      if (isStaticAsset) {
+        return trimmed;
+      }
+      const errPayload = (await uploadRes.json().catch(() => ({}))) as { error?: string };
+      throw new Error(
+        errPayload.error ||
+          `Failed to store image in Cloudflare R2 (${uploadRes.status}).`
+      );
+    }
+
+    const data = (await uploadRes.json()) as { url?: string };
+    return data.url || trimmed;
+  } catch (err) {
+    if (isStaticAsset) {
+      return trimmed;
+    }
+    throw err;
   }
-
-  const data = (await uploadRes.json()) as { url?: string };
-  return data.url || trimmed;
 }
 
 export async function deleteR2ImageIfOwnedByApp(imageUrl: string | undefined): Promise<void> {
@@ -552,14 +590,13 @@ export async function saveMaterialAvailabilityRecord(
   }
 
   const slug = record.slug.trim().slice(0, 80);
+  const r2ImageUrl = await migrateLegacyImageToR2Storage(
+    record.image || '/assets/images/bright_hero_husks_1796530132682.jpg',
+    'materials',
+    slug
+  );
 
   try {
-    const r2ImageUrl = await migrateLegacyImageToR2Storage(
-      record.image || '/assets/images/bright_hero_husks_1796530132682.jpg',
-      'materials',
-      slug
-    );
-
     const slugTrimmed = slug;
 
     await setDoc(doc(db, 'materialAvailability', slugTrimmed), {
@@ -701,11 +738,11 @@ export async function createSupplyUpdateRecord(draft: {
     throw new Error(validationError);
   }
 
-  try {
-    const r2ImageUrl = draft.image?.trim()
-      ? await migrateLegacyImageToR2Storage(draft.image.trim(), 'supply-updates', draft.title)
-      : '';
+  const r2ImageUrl = draft.image?.trim()
+    ? await migrateLegacyImageToR2Storage(draft.image.trim(), 'supply-updates', draft.title)
+    : '';
 
+  try {
     const docRef = await addDoc(collection(db, 'supplyUpdates'), {
       title: draft.title.trim().slice(0, 160),
       category: draft.category.trim().slice(0, 100),
@@ -789,12 +826,11 @@ export async function saveSiteSectionImageRecord(draft: {
   }
 
   const slotId = draft.slotId.trim().slice(0, 80);
+  const r2ImageUrl = draft.imageUrl.trim()
+    ? await migrateLegacyImageToR2Storage(draft.imageUrl.trim(), 'site-sections', slotId)
+    : '';
 
   try {
-    const r2ImageUrl = draft.imageUrl.trim()
-      ? await migrateLegacyImageToR2Storage(draft.imageUrl.trim(), 'site-sections', slotId)
-      : '';
-
     await setDoc(doc(db, 'siteImages', slotId), {
       slotId,
       page: draft.page.trim(),
