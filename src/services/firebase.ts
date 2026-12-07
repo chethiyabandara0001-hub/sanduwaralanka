@@ -469,17 +469,24 @@ async function postBinaryToR2Endpoint(params: {
   }
 }
 
+export type R2UploadStage = 'optimizing' | 'uploading' | 'done';
+
 export async function uploadFileToR2(
   file: File,
-  folder: 'site-sections' | 'materials' | 'supply-updates' = 'site-sections'
-): Promise<{ url: string; key: string }> {
+  folder: 'site-sections' | 'materials' | 'supply-updates' = 'site-sections',
+  onStage?: (stage: R2UploadStage, detail?: string) => void
+): Promise<{ url: string; key: string; sizeBytes?: number }> {
   const currentUser = auth.currentUser;
   if (!currentUser) {
     throw new Error('Please sign in as an administrator before uploading photos.');
   }
 
+  onStage?.('optimizing', `Optimizing ${file.name}...`);
   const idToken = await currentUser.getIdToken();
   const prepared = await prepareImageBlobForR2Upload(file);
+
+  const kb = Math.max(1, Math.round(prepared.blob.size / 1024));
+  onStage?.('uploading', `Uploading ${prepared.filename} (${kb} KB) to Cloudflare R2...`);
 
   const response = await postBinaryToR2Endpoint({
     idToken,
@@ -498,6 +505,8 @@ export async function uploadFileToR2(
   const payload = (await response.json().catch(() => ({}))) as {
     url?: string;
     key?: string;
+    size?: number;
+    sizeBytes?: number;
     error?: string;
   };
 
@@ -507,9 +516,12 @@ export async function uploadFileToR2(
     );
   }
 
+  onStage?.('done', `Stored in Cloudflare R2 (${kb} KB)`);
+
   return {
     url: payload.url,
     key: payload.key || '',
+    sizeBytes: payload.size ?? payload.sizeBytes ?? prepared.blob.size,
   };
 }
 

@@ -9,6 +9,8 @@ import {
   signEdgeR2S3Request,
 } from './r2-edge';
 
+import worker from './worker';
+
 describe('Cloudflare Edge R2 Utilities (Web Crypto)', () => {
   it('detects missing or placeholder R2 environment variables cleanly', () => {
     expect(readEdgeS3Config({})).toBeNull();
@@ -71,5 +73,38 @@ describe('Cloudflare Edge R2 Utilities (Web Crypto)', () => {
         'AWS4-HMAC-SHA256 Credential=r2accesskey/20260329/auto/s3/aws4_request, SignedHeaders=content-type;host;x-amz-content-sha256;x-amz-date, Signature=',
       ),
     ).toBe(true);
+  });
+
+  it('handles /api/r2/status, CORS preflight, and ASSETS fallback in Worker entrypoint', async () => {
+    const mockBucket = {
+      get: async () => null,
+      put: async () => undefined,
+      delete: async () => undefined,
+    };
+    const mockAssets = {
+      fetch: async () => new Response('<html>spa</html>', { status: 200 }),
+    };
+
+    const statusRes = await worker.fetch(
+      new Request('https://example.com/api/r2/status'),
+      { R2_BUCKET: mockBucket, ASSETS: mockAssets },
+    );
+    expect(statusRes.status).toBe(200);
+    const statusJson = (await statusRes.json()) as { configured: boolean; bucketName: string };
+    expect(statusJson.configured).toBe(true);
+    expect(statusJson.bucketName).toBe('R2_BUCKET');
+
+    const preflightRes = await worker.fetch(
+      new Request('https://example.com/api/r2/upload', { method: 'OPTIONS' }),
+      { R2_BUCKET: mockBucket, ASSETS: mockAssets },
+    );
+    expect(preflightRes.status).toBe(204);
+
+    const spaRes = await worker.fetch(
+      new Request('https://example.com/admin'),
+      { R2_BUCKET: mockBucket, ASSETS: mockAssets },
+    );
+    expect(spaRes.status).toBe(200);
+    expect(await spaRes.text()).toContain('<html>spa</html>');
   });
 });

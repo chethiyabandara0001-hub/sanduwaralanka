@@ -171,6 +171,10 @@ export const AdminPage: React.FC = () => {
   const [updateError, setUpdateError] = useState('');
   const [updateSuccess, setUpdateSuccess] = useState('');
   const [uploadingPhoto, setUploadingPhoto] = useState(false);
+  const [uploadStage, setUploadStage] = useState<
+    'idle' | 'optimizing' | 'uploading' | 'done' | 'error'
+  >('idle');
+  const [uploadStageDetail, setUploadStageDetail] = useState('');
   const [uploadedR2Message, setUploadedR2Message] = useState('');
   const [checkingR2Status, setCheckingR2Status] = useState(false);
   const [updImageTab, setUpdImageTab] = useState<ImageSourceTab>('library');
@@ -380,6 +384,9 @@ export const AdminPage: React.FC = () => {
   const startNewMaterial = () => {
     setMaterialError('');
     setConfirmDeleteMaterialSlug('');
+    setUploadedR2Message('');
+    setUploadStage('idle');
+    setUploadStageDetail('');
     setIsCreatingNewMaterial(true);
 
     const blankRecord: MaterialAvailabilityRecord = {
@@ -442,6 +449,8 @@ export const AdminPage: React.FC = () => {
           : 'url'
     );
     setUploadedR2Message('');
+    setUploadStage('idle');
+    setUploadStageDetail('');
     if (!firebase.r2Status.configured) {
       void firebase.checkR2Status();
     }
@@ -466,6 +475,8 @@ export const AdminPage: React.FC = () => {
     setIsCreatingNewMaterial(false);
     setMaterialError('');
     setUploadedR2Message('');
+    setUploadStage('idle');
+    setUploadStageDetail('');
     setIsDraggingPhoto(false);
   };
 
@@ -479,24 +490,31 @@ export const AdminPage: React.FC = () => {
   };
 
   const uploadMaterialPhotoFile = async (file: File) => {
-    if (!firebase.r2Status.configured) {
-      setMaterialError(
-        'Direct device upload requires Cloudflare R2 storage keys. Choose a Yard Photo Library image or paste an HTTPS image URL.'
-      );
-      return;
-    }
     setUploadingPhoto(true);
     setMaterialError('');
     setUploadedR2Message('');
+    setUploadStage('optimizing');
+    setUploadStageDetail(`Preparing ${file.name}...`);
     try {
-      const uploaded = await firebase.uploadImageToR2(file, 'materials');
+      const uploaded = await firebase.uploadImageToR2(
+        file,
+        'materials',
+        (stage, detail) => {
+          setUploadStage(stage);
+          if (detail) setUploadStageDetail(detail);
+        }
+      );
       setMatImage(uploaded.url);
       setMatImageBroken(false);
+      setUploadStage('done');
       setUploadedR2Message(
         'Photo uploaded to Cloudflare R2. Click "Save Material Changes" below to publish.'
       );
     } catch (err) {
-      setMaterialError(formatAdminError(err, 'Could not upload the selected image.'));
+      const msg = formatAdminError(err, 'Could not upload the selected image.');
+      setUploadStage('error');
+      setUploadStageDetail(msg);
+      setMaterialError(msg);
     } finally {
       setUploadingPhoto(false);
     }
@@ -636,6 +654,8 @@ export const AdminPage: React.FC = () => {
           : 'url'
     );
     setUploadedR2Message('');
+    setUploadStage('idle');
+    setUploadStageDetail('');
     if (!firebase.r2Status.configured) {
       void firebase.checkR2Status();
     }
@@ -645,6 +665,8 @@ export const AdminPage: React.FC = () => {
     setEditingImageSlot(null);
     setImageSlotError('');
     setUploadedR2Message('');
+    setUploadStage('idle');
+    setUploadStageDetail('');
     setIsDraggingPhoto(false);
   };
 
@@ -661,26 +683,31 @@ export const AdminPage: React.FC = () => {
   };
 
   const uploadSectionSlotFile = async (file: File) => {
-    if (!firebase.r2Status.configured) {
-      setImageSlotError(
-        'Direct device upload requires Cloudflare R2 storage keys. Choose a Yard Photo Library image or paste an HTTPS image URL.'
-      );
-      return;
-    }
     setUploadingPhoto(true);
     setImageSlotError('');
     setUploadedR2Message('');
+    setUploadStage('optimizing');
+    setUploadStageDetail(`Preparing ${file.name}...`);
     try {
-      const uploaded = await firebase.uploadImageToR2(file, 'site-sections');
+      const uploaded = await firebase.uploadImageToR2(
+        file,
+        'site-sections',
+        (stage, detail) => {
+          setUploadStage(stage);
+          if (detail) setUploadStageDetail(detail);
+        }
+      );
       setSlotImageUrl(uploaded.url);
       setSlotImageBroken(false);
+      setUploadStage('done');
       setUploadedR2Message(
         'Photo uploaded to Cloudflare R2. Click "Save Section Photo & Copy" below to publish.'
       );
     } catch (err) {
-      setImageSlotError(
-        formatAdminError(err, 'Could not upload the selected image.')
-      );
+      const msg = formatAdminError(err, 'Could not upload the selected image.');
+      setUploadStage('error');
+      setUploadStageDetail(msg);
+      setImageSlotError(msg);
     } finally {
       setUploadingPhoto(false);
     }
@@ -750,24 +777,28 @@ export const AdminPage: React.FC = () => {
   };
 
   const uploadSupplyUpdatePhotoFile = async (file: File) => {
-    if (!firebase.r2Status.configured) {
-      setUpdateError(
-        'Direct device upload requires Cloudflare R2 storage keys. Choose a Yard Photo Library image or paste an HTTPS image URL.'
-      );
-      return;
-    }
-
     setUploadingPhoto(true);
     setUpdateError('');
     setUploadedR2Message('');
+    setUploadStage('optimizing');
+    setUploadStageDetail(`Preparing ${file.name}...`);
     try {
-      const uploaded = await firebase.uploadImageToR2(file, 'supply-updates');
+      const uploaded = await firebase.uploadImageToR2(
+        file,
+        'supply-updates',
+        (stage, detail) => {
+          setUploadStage(stage);
+          if (detail) setUploadStageDetail(detail);
+        }
+      );
       setUpdImage(uploaded.url);
+      setUploadStage('done');
       setUploadedR2Message('Batch photo uploaded to Cloudflare R2.');
     } catch (err) {
-      setUpdateError(
-        formatAdminError(err, 'Could not upload the selected image.')
-      );
+      const msg = formatAdminError(err, 'Could not upload the selected image.');
+      setUploadStage('error');
+      setUploadStageDetail(msg);
+      setUpdateError(msg);
     } finally {
       setUploadingPhoto(false);
     }
@@ -805,6 +836,9 @@ export const AdminPage: React.FC = () => {
       setUpdImage('');
       setUpdImageAlt('');
       setUpdPublished(true);
+      setUploadedR2Message('');
+      setUploadStage('idle');
+      setUploadStageDetail('');
       setUpdateSuccess('Notice published to live catalog.');
       window.setTimeout(() => setUpdateSuccess(''), 4000);
     } catch (err) {
@@ -814,6 +848,110 @@ export const AdminPage: React.FC = () => {
     } finally {
       setCreatingUpdate(false);
     }
+  };
+
+  const renderUploadProcessTracker = () => {
+    const steps: {
+      key: 'optimizing' | 'uploading' | 'done';
+      label: string;
+    }[] = [
+      { key: 'optimizing', label: '1. Optimize Photo' },
+      { key: 'uploading', label: '2. Upload to R2' },
+      { key: 'done', label: '3. Stored in R2' },
+    ];
+
+    const stageOrder: Record<'idle' | 'optimizing' | 'uploading' | 'done' | 'error', number> = {
+      idle: -1,
+      optimizing: 0,
+      uploading: 1,
+      done: 2,
+      error: 1,
+    };
+    const activeIdx = stageOrder[uploadStage];
+
+    return (
+      <div className="rounded-xl border border-[#10281E]/15 bg-white p-3 space-y-2.5">
+        <div className="flex items-center justify-between gap-2">
+          <span className="text-[11px] font-semibold uppercase tracking-wider text-[#485E50]">
+            Cloudflare R2 Upload Process
+          </span>
+          <span
+            className={`text-[10px] font-semibold px-2 py-0.5 rounded-md ${
+              uploadStage === 'done'
+                ? 'bg-[#E5EFE8] text-[#1E8E5A]'
+                : uploadStage === 'error'
+                  ? 'bg-[#B33922]/10 text-[#B33922]'
+                  : uploadStage === 'idle'
+                    ? 'bg-[#EFE8DC] text-[#485E50]'
+                    : 'bg-[#D49A45]/20 text-[#6E451D]'
+            }`}
+          >
+            {uploadStage === 'idle'
+              ? 'Ready'
+              : uploadStage === 'optimizing'
+                ? 'Step 1 of 3'
+                : uploadStage === 'uploading'
+                  ? 'Step 2 of 3'
+                  : uploadStage === 'done'
+                    ? 'Complete'
+                    : 'Failed'}
+          </span>
+        </div>
+
+        <div className="grid grid-cols-3 gap-1.5">
+          {steps.map((step, idx) => {
+            const isComplete =
+              uploadStage === 'done' || (activeIdx > idx && uploadStage !== 'error');
+            const isCurrent =
+              uploadStage !== 'done' && uploadStage !== 'error' && activeIdx === idx;
+            const isFailed = uploadStage === 'error' && idx === 1;
+
+            return (
+              <div
+                key={step.key}
+                className={`flex items-center gap-1.5 rounded-lg px-2 py-1.5 text-[10px] font-semibold border transition-colors ${
+                  isComplete
+                    ? 'bg-[#E5EFE8] border-[#1E8E5A]/30 text-[#10281E]'
+                    : isCurrent
+                      ? 'bg-[#D49A45]/15 border-[#D49A45]/45 text-[#6E451D]'
+                      : isFailed
+                        ? 'bg-[#B33922]/10 border-[#B33922]/30 text-[#B33922]'
+                        : 'bg-[#F9F6F0] border-[#10281E]/10 text-[#485E50]'
+                }`}
+              >
+                <MatIcon
+                  className={`!w-3.5 !h-3.5 !text-[14px] shrink-0 ${
+                    isCurrent ? 'animate-spin' : ''
+                  }`}
+                >
+                  {isComplete
+                    ? 'check_circle'
+                    : isFailed
+                      ? 'error'
+                      : isCurrent
+                        ? 'sync'
+                        : 'radio_button_unchecked'}
+                </MatIcon>
+                <span className="truncate">{step.label}</span>
+              </div>
+            );
+          })}
+        </div>
+
+        <p
+          className={`text-[11px] leading-snug ${
+            uploadStage === 'error'
+              ? 'text-[#B33922] font-medium'
+              : uploadStage === 'done'
+                ? 'text-[#1E8E5A] font-medium'
+                : 'text-[#485E50]'
+          }`}
+        >
+          {uploadStageDetail ||
+            'Select or drop a JPG, PNG, or WebP photo above to compress to WebP and store directly in Cloudflare R2.'}
+        </p>
+      </div>
+    );
   };
 
   const toggleUpdatePublished = async (notice: SupplyUpdateRecord) => {
@@ -1775,13 +1913,16 @@ export const AdminPage: React.FC = () => {
                                 <button
                                   type="button"
                                   onClick={() => setMatImageTab('upload')}
-                                  className={`px-2 py-2 rounded-lg text-[11px] font-semibold transition-all ${
+                                  className={`inline-flex items-center justify-center gap-1 px-2 py-2 rounded-lg text-[11px] font-semibold transition-all ${
                                     matImageTab === 'upload'
                                       ? 'bg-[#10281E] text-[#F9F6F0] shadow-xs'
                                       : 'text-[#485E50] hover:text-[#10281E]'
                                   }`}
                                 >
-                                  Upload File
+                                  <MatIcon className="!w-3.5 !h-3.5 !text-[14px]">
+                                    cloud_upload
+                                  </MatIcon>
+                                  <span>Upload File</span>
                                 </button>
                               </div>
 
@@ -1849,94 +1990,72 @@ export const AdminPage: React.FC = () => {
 
                               {matImageTab === 'upload' && (
                                 <div className="space-y-2.5">
-                                  {!firebase.r2Status.configured ? (
-                                    <div className="rounded-xl bg-[#D49A45]/15 border border-[#D49A45]/40 p-3 text-xs text-[#6E451D] space-y-2">
-                                      <div className="flex items-center justify-between gap-2">
-                                        <p className="font-semibold flex items-center gap-1.5">
-                                          <MatIcon className="!w-4 !h-4 !text-[16px]">
-                                            info
-                                          </MatIcon>
-                                          <span>Cloudflare R2 Upload Not Connected</span>
-                                        </p>
-                                        <button
-                                          type="button"
-                                          onClick={refreshR2Connection}
-                                          disabled={checkingR2Status}
-                                          className="px-2.5 py-1 rounded-lg bg-white/80 hover:bg-white border border-[#8C5828]/25 text-[11px] font-semibold text-[#10281E]"
-                                        >
-                                          {checkingR2Status ? 'Checking...' : 'Retry Check'}
-                                        </button>
-                                      </div>
-                                      <p className="text-[11px] leading-relaxed">
+                                  {firebase.r2Status.checked && !firebase.r2Status.configured && (
+                                    <div className="rounded-xl bg-[#D49A45]/15 border border-[#D49A45]/40 p-2.5 text-[11px] text-[#6E451D] flex items-center justify-between gap-2">
+                                      <span className="leading-snug">
                                         {firebase.r2Status.statusReason === 'static-host'
-                                          ? 'This URL is serving static files only (no /api/r2/* backend active on this host). Use the Development URL or deploy with Cloudflare Pages Functions.'
-                                          : 'The server at this URL does not have Cloudflare R2 environment variables configured (R2_ACCOUNT_ID, R2_ACCESS_KEY_ID, R2_SECRET_ACCESS_KEY, R2_BUCKET_NAME, or R2_BUCKET binding).'}{' '}
-                                        You can also use{' '}
-                                        <button
-                                          type="button"
-                                          onClick={() => setMatImageTab('library')}
-                                          className="underline font-semibold text-[#10281E]"
-                                        >
-                                          Yard Library
-                                        </button>{' '}
-                                        or{' '}
-                                        <button
-                                          type="button"
-                                          onClick={() => setMatImageTab('url')}
-                                          className="underline font-semibold text-[#10281E]"
-                                        >
-                                          Paste URL
-                                        </button>{' '}
-                                        right now.
-                                      </p>
-                                    </div>
-                                  ) : (
-                                    <div className="space-y-2.5">
-                                      <label
-                                        onDragOver={(e) => {
-                                          e.preventDefault();
-                                          setIsDraggingPhoto(true);
-                                        }}
-                                        onDragLeave={() => setIsDraggingPhoto(false)}
-                                        onDrop={(e) => {
-                                          e.preventDefault();
-                                          setIsDraggingPhoto(false);
-                                          const file = e.dataTransfer.files?.[0];
-                                          if (file) void uploadMaterialPhotoFile(file);
-                                        }}
-                                        className={`flex flex-col items-center justify-center rounded-2xl border-2 border-dashed p-5 text-center cursor-pointer transition-colors ${
-                                          isDraggingPhoto
-                                            ? 'border-[#10281E] bg-[#E5EFE8]/60'
-                                            : 'border-[#10281E]/25 bg-white hover:border-[#10281E]/50'
-                                        }`}
+                                          ? 'Status check could not reach /api/r2/status on this host. You can still test uploading below or retry.'
+                                          : 'R2 status check reported unconfigured env vars on this host. Retry check or attempt an upload below.'}
+                                      </span>
+                                      <button
+                                        type="button"
+                                        onClick={refreshR2Connection}
+                                        disabled={checkingR2Status}
+                                        className="shrink-0 px-2.5 py-1 rounded-lg bg-white/85 hover:bg-white border border-[#8C5828]/25 text-[11px] font-semibold text-[#10281E]"
                                       >
-                                        <MatIcon className="!w-7 !h-7 !text-[26px] text-[#8C5828] mb-1.5">
-                                          cloud_upload
-                                        </MatIcon>
-                                        <span className="text-xs font-semibold text-[#10281E]">
-                                          {uploadingPhoto
-                                            ? 'Optimizing & uploading to Cloudflare R2...'
-                                            : 'Drag a photo here or click to browse'}
-                                        </span>
-                                        <span className="text-[11px] text-[#485E50] mt-0.5">
-                                          JPG, PNG, or WebP · Uploaded to R2 ({firebase.r2Status.bucketName || 'bucket'})
-                                        </span>
-                                        <input
-                                          type="file"
-                                          accept="image/jpeg,image/png,image/webp"
-                                          onChange={onMaterialPhotoFileSelected}
-                                          disabled={uploadingPhoto}
-                                          className="sr-only"
-                                        />
-                                      </label>
-                                      {uploadedR2Message && (
-                                        <div className="rounded-xl bg-[#E5EFE8] border border-[#1E8E5A]/30 px-3 py-2 text-[11px] font-medium text-[#10281E] flex items-center gap-2">
-                                          <MatIcon className="!w-4 !h-4 !text-[16px] text-[#1E8E5A] shrink-0">
-                                            check_circle
-                                          </MatIcon>
-                                          <span>{uploadedR2Message}</span>
-                                        </div>
-                                      )}
+                                        {checkingR2Status ? 'Checking...' : 'Retry Check'}
+                                      </button>
+                                    </div>
+                                  )}
+
+                                  <label
+                                    onDragOver={(e) => {
+                                      e.preventDefault();
+                                      setIsDraggingPhoto(true);
+                                    }}
+                                    onDragLeave={() => setIsDraggingPhoto(false)}
+                                    onDrop={(e) => {
+                                      e.preventDefault();
+                                      setIsDraggingPhoto(false);
+                                      const file = e.dataTransfer.files?.[0];
+                                      if (file) void uploadMaterialPhotoFile(file);
+                                    }}
+                                    className={`flex flex-col items-center justify-center rounded-2xl border-2 border-dashed p-5 text-center cursor-pointer transition-colors ${
+                                      isDraggingPhoto
+                                        ? 'border-[#10281E] bg-[#E5EFE8]/60'
+                                        : 'border-[#10281E]/25 bg-white hover:border-[#10281E]/50'
+                                    }`}
+                                  >
+                                    <MatIcon className="!w-7 !h-7 !text-[26px] text-[#8C5828] mb-1.5">
+                                      cloud_upload
+                                    </MatIcon>
+                                    <span className="text-xs font-semibold text-[#10281E]">
+                                      {uploadingPhoto
+                                        ? uploadStage === 'optimizing'
+                                          ? 'Step 1/2: Optimizing image...'
+                                          : 'Step 2/2: Uploading to Cloudflare R2...'
+                                        : 'Drag a photo here or click to browse'}
+                                    </span>
+                                    <span className="text-[11px] text-[#485E50] mt-0.5">
+                                      JPG, PNG, or WebP · Uploaded to R2 ({firebase.r2Status.bucketName || 'sanduwaralanka'})
+                                    </span>
+                                    <input
+                                      type="file"
+                                      accept="image/jpeg,image/png,image/webp"
+                                      onChange={onMaterialPhotoFileSelected}
+                                      disabled={uploadingPhoto}
+                                      className="sr-only"
+                                    />
+                                  </label>
+
+                                  {renderUploadProcessTracker()}
+
+                                  {uploadedR2Message && (
+                                    <div className="rounded-xl bg-[#E5EFE8] border border-[#1E8E5A]/30 px-3 py-2 text-[11px] font-medium text-[#10281E] flex items-center gap-2">
+                                      <MatIcon className="!w-4 !h-4 !text-[16px] text-[#1E8E5A] shrink-0">
+                                        check_circle
+                                      </MatIcon>
+                                      <span>{uploadedR2Message}</span>
                                     </div>
                                   )}
                                 </div>
@@ -2569,13 +2688,16 @@ export const AdminPage: React.FC = () => {
                                 <button
                                   type="button"
                                   onClick={() => setSlotImageTab('upload')}
-                                  className={`px-2 py-2 rounded-lg text-[11px] font-semibold transition-all ${
+                                  className={`inline-flex items-center justify-center gap-1 px-2 py-2 rounded-lg text-[11px] font-semibold transition-all ${
                                     slotImageTab === 'upload'
                                       ? 'bg-[#10281E] text-[#F9F6F0] shadow-xs'
                                       : 'text-[#485E50] hover:text-[#10281E]'
                                   }`}
                                 >
-                                  Upload File
+                                  <MatIcon className="!w-3.5 !h-3.5 !text-[14px]">
+                                    cloud_upload
+                                  </MatIcon>
+                                  <span>Upload File</span>
                                 </button>
                               </div>
 
@@ -2643,94 +2765,72 @@ export const AdminPage: React.FC = () => {
 
                               {slotImageTab === 'upload' && (
                                 <div className="space-y-2.5">
-                                  {!firebase.r2Status.configured ? (
-                                    <div className="rounded-xl bg-[#D49A45]/15 border border-[#D49A45]/40 p-3.5 text-xs text-[#6E451D] space-y-2">
-                                      <div className="flex items-center justify-between gap-2">
-                                        <p className="font-semibold flex items-center gap-1.5">
-                                          <MatIcon className="!w-4 !h-4 !text-[16px]">
-                                            info
-                                          </MatIcon>
-                                          <span>Cloudflare R2 Upload Not Connected</span>
-                                        </p>
-                                        <button
-                                          type="button"
-                                          onClick={refreshR2Connection}
-                                          disabled={checkingR2Status}
-                                          className="px-2.5 py-1 rounded-lg bg-white/80 hover:bg-white border border-[#8C5828]/25 text-[11px] font-semibold text-[#10281E]"
-                                        >
-                                          {checkingR2Status ? 'Checking...' : 'Retry Check'}
-                                        </button>
-                                      </div>
-                                      <p className="text-[11px] leading-relaxed">
+                                  {firebase.r2Status.checked && !firebase.r2Status.configured && (
+                                    <div className="rounded-xl bg-[#D49A45]/15 border border-[#D49A45]/40 p-2.5 text-[11px] text-[#6E451D] flex items-center justify-between gap-2">
+                                      <span className="leading-snug">
                                         {firebase.r2Status.statusReason === 'static-host'
-                                          ? 'This URL is serving static files only (no /api/r2/* backend active on this host). Use the Development URL or deploy with Cloudflare Pages Functions.'
-                                          : 'The server at this URL does not have Cloudflare R2 environment variables configured (R2_ACCOUNT_ID, R2_ACCESS_KEY_ID, R2_SECRET_ACCESS_KEY, R2_BUCKET_NAME, or R2_BUCKET binding).'}{' '}
-                                        You can also use{' '}
-                                        <button
-                                          type="button"
-                                          onClick={() => setSlotImageTab('library')}
-                                          className="underline font-semibold text-[#10281E]"
-                                        >
-                                          Yard Library
-                                        </button>{' '}
-                                        or{' '}
-                                        <button
-                                          type="button"
-                                          onClick={() => setSlotImageTab('url')}
-                                          className="underline font-semibold text-[#10281E]"
-                                        >
-                                          Paste URL
-                                        </button>{' '}
-                                        right now.
-                                      </p>
-                                    </div>
-                                  ) : (
-                                    <div className="space-y-2.5">
-                                      <label
-                                        onDragOver={(e) => {
-                                          e.preventDefault();
-                                          setIsDraggingPhoto(true);
-                                        }}
-                                        onDragLeave={() => setIsDraggingPhoto(false)}
-                                        onDrop={(e) => {
-                                          e.preventDefault();
-                                          setIsDraggingPhoto(false);
-                                          const file = e.dataTransfer.files?.[0];
-                                          if (file) void uploadSectionSlotFile(file);
-                                        }}
-                                        className={`flex flex-col items-center justify-center rounded-2xl border-2 border-dashed p-5 text-center cursor-pointer transition-colors ${
-                                          isDraggingPhoto
-                                            ? 'border-[#10281E] bg-[#E5EFE8]/60'
-                                            : 'border-[#10281E]/25 bg-white hover:border-[#10281E]/50'
-                                        }`}
+                                          ? 'Status check could not reach /api/r2/status on this host. You can still test uploading below or retry.'
+                                          : 'R2 status check reported unconfigured env vars on this host. Retry check or attempt an upload below.'}
+                                      </span>
+                                      <button
+                                        type="button"
+                                        onClick={refreshR2Connection}
+                                        disabled={checkingR2Status}
+                                        className="shrink-0 px-2.5 py-1 rounded-lg bg-white/85 hover:bg-white border border-[#8C5828]/25 text-[11px] font-semibold text-[#10281E]"
                                       >
-                                        <MatIcon className="!w-7 !h-7 !text-[26px] text-[#8C5828] mb-1.5">
-                                          cloud_upload
-                                        </MatIcon>
-                                        <span className="text-xs font-semibold text-[#10281E]">
-                                          {uploadingPhoto
-                                            ? 'Optimizing & uploading to Cloudflare R2...'
-                                            : 'Drag a photo here or click to browse'}
-                                        </span>
-                                        <span className="text-[11px] text-[#485E50] mt-0.5">
-                                          JPG, PNG, or WebP · Uploaded to R2 ({firebase.r2Status.bucketName || 'bucket'})
-                                        </span>
-                                        <input
-                                          type="file"
-                                          accept="image/jpeg,image/png,image/webp"
-                                          onChange={onSectionSlotFileSelected}
-                                          disabled={uploadingPhoto}
-                                          className="sr-only"
-                                        />
-                                      </label>
-                                      {uploadedR2Message && (
-                                        <div className="rounded-xl bg-[#E5EFE8] border border-[#1E8E5A]/30 px-3 py-2 text-[11px] font-medium text-[#10281E] flex items-center gap-2">
-                                          <MatIcon className="!w-4 !h-4 !text-[16px] text-[#1E8E5A] shrink-0">
-                                            check_circle
-                                          </MatIcon>
-                                          <span>{uploadedR2Message}</span>
-                                        </div>
-                                      )}
+                                        {checkingR2Status ? 'Checking...' : 'Retry Check'}
+                                      </button>
+                                    </div>
+                                  )}
+
+                                  <label
+                                    onDragOver={(e) => {
+                                      e.preventDefault();
+                                      setIsDraggingPhoto(true);
+                                    }}
+                                    onDragLeave={() => setIsDraggingPhoto(false)}
+                                    onDrop={(e) => {
+                                      e.preventDefault();
+                                      setIsDraggingPhoto(false);
+                                      const file = e.dataTransfer.files?.[0];
+                                      if (file) void uploadSectionSlotFile(file);
+                                    }}
+                                    className={`flex flex-col items-center justify-center rounded-2xl border-2 border-dashed p-5 text-center cursor-pointer transition-colors ${
+                                      isDraggingPhoto
+                                        ? 'border-[#10281E] bg-[#E5EFE8]/60'
+                                        : 'border-[#10281E]/25 bg-white hover:border-[#10281E]/50'
+                                    }`}
+                                  >
+                                    <MatIcon className="!w-7 !h-7 !text-[26px] text-[#8C5828] mb-1.5">
+                                      cloud_upload
+                                    </MatIcon>
+                                    <span className="text-xs font-semibold text-[#10281E]">
+                                      {uploadingPhoto
+                                        ? uploadStage === 'optimizing'
+                                          ? 'Step 1/2: Optimizing image...'
+                                          : 'Step 2/2: Uploading to Cloudflare R2...'
+                                        : 'Drag a photo here or click to browse'}
+                                    </span>
+                                    <span className="text-[11px] text-[#485E50] mt-0.5">
+                                      JPG, PNG, or WebP · Uploaded to R2 ({firebase.r2Status.bucketName || 'sanduwaralanka'})
+                                    </span>
+                                    <input
+                                      type="file"
+                                      accept="image/jpeg,image/png,image/webp"
+                                      onChange={onSectionSlotFileSelected}
+                                      disabled={uploadingPhoto}
+                                      className="sr-only"
+                                    />
+                                  </label>
+
+                                  {renderUploadProcessTracker()}
+
+                                  {uploadedR2Message && (
+                                    <div className="rounded-xl bg-[#E5EFE8] border border-[#1E8E5A]/30 px-3 py-2 text-[11px] font-medium text-[#10281E] flex items-center gap-2">
+                                      <MatIcon className="!w-4 !h-4 !text-[16px] text-[#1E8E5A] shrink-0">
+                                        check_circle
+                                      </MatIcon>
+                                      <span>{uploadedR2Message}</span>
                                     </div>
                                   )}
                                 </div>
@@ -3166,13 +3266,16 @@ export const AdminPage: React.FC = () => {
                         <button
                           type="button"
                           onClick={() => setUpdImageTab('upload')}
-                          className={`px-2 py-1.5 rounded-lg text-[11px] font-semibold transition-all ${
+                          className={`inline-flex items-center justify-center gap-1 px-2 py-1.5 rounded-lg text-[11px] font-semibold transition-all ${
                             updImageTab === 'upload'
                               ? 'bg-[#10281E] text-[#F9F6F0]'
                               : 'text-[#485E50] hover:text-[#10281E]'
                           }`}
                         >
-                          Upload File
+                          <MatIcon className="!w-3.5 !h-3.5 !text-[14px]">
+                            cloud_upload
+                          </MatIcon>
+                          <span>Upload File</span>
                         </button>
                       </div>
 
@@ -3210,72 +3313,78 @@ export const AdminPage: React.FC = () => {
                         />
                       )}
 
-                      {updImageTab === 'upload' &&
-                        (!firebase.r2Status.configured ? (
-                          <div className="rounded-xl bg-[#D49A45]/15 border border-[#D49A45]/40 p-3 text-[11px] text-[#6E451D] flex items-center justify-between gap-2">
-                            <span>
-                              {firebase.r2Status.statusReason === 'static-host'
-                                ? 'Static host detected (/api/r2/* inactive). Use Yard Library or Paste URL.'
-                                : 'R2 keys not detected on this server. Add R2 env vars or use Yard Library.'}
+                      {updImageTab === 'upload' && (
+                        <div className="space-y-2.5">
+                          {firebase.r2Status.checked && !firebase.r2Status.configured && (
+                            <div className="rounded-xl bg-[#D49A45]/15 border border-[#D49A45]/40 p-2.5 text-[11px] text-[#6E451D] flex items-center justify-between gap-2">
+                              <span>
+                                {firebase.r2Status.statusReason === 'static-host'
+                                  ? 'Status check could not reach /api/r2/status on this host. You can still test uploading below or retry.'
+                                  : 'R2 status check reported unconfigured env vars on this host. Retry or test upload below.'}
+                              </span>
+                              <button
+                                type="button"
+                                onClick={refreshR2Connection}
+                                disabled={checkingR2Status}
+                                className="shrink-0 px-2.5 py-1 rounded-lg bg-white/85 hover:bg-white border border-[#8C5828]/25 font-semibold text-[#10281E]"
+                              >
+                                {checkingR2Status ? 'Checking...' : 'Retry'}
+                              </button>
+                            </div>
+                          )}
+
+                          <label
+                            onDragOver={(e) => {
+                              e.preventDefault();
+                              setIsDraggingPhoto(true);
+                            }}
+                            onDragLeave={() => setIsDraggingPhoto(false)}
+                            onDrop={(e) => {
+                              e.preventDefault();
+                              setIsDraggingPhoto(false);
+                              const file = e.dataTransfer.files?.[0];
+                              if (file) void uploadSupplyUpdatePhotoFile(file);
+                            }}
+                            className={`flex flex-col items-center justify-center rounded-xl border-2 border-dashed p-4 text-center cursor-pointer transition-colors ${
+                              isDraggingPhoto
+                                ? 'border-[#10281E] bg-[#E5EFE8]/60'
+                                : 'border-[#10281E]/25 bg-white hover:border-[#10281E]/50'
+                            }`}
+                          >
+                            <MatIcon className="!w-6 !h-6 !text-[22px] text-[#8C5828] mb-1">
+                              cloud_upload
+                            </MatIcon>
+                            <span className="text-xs font-semibold text-[#10281E]">
+                              {uploadingPhoto
+                                ? uploadStage === 'optimizing'
+                                  ? 'Step 1/2: Optimizing image...'
+                                  : 'Step 2/2: Uploading to Cloudflare R2...'
+                                : 'Drag batch photo here or click to browse'}
                             </span>
-                            <button
-                              type="button"
-                              onClick={refreshR2Connection}
-                              disabled={checkingR2Status}
-                              className="shrink-0 px-2.5 py-1 rounded-lg bg-white/80 hover:bg-white border border-[#8C5828]/25 font-semibold text-[#10281E]"
-                            >
-                              {checkingR2Status ? 'Checking...' : 'Retry'}
-                            </button>
-                          </div>
-                        ) : (
-                          <div className="space-y-2">
-                            <label
-                              onDragOver={(e) => {
-                                e.preventDefault();
-                                setIsDraggingPhoto(true);
-                              }}
-                              onDragLeave={() => setIsDraggingPhoto(false)}
-                              onDrop={(e) => {
-                                e.preventDefault();
-                                setIsDraggingPhoto(false);
-                                const file = e.dataTransfer.files?.[0];
-                                if (file) void uploadSupplyUpdatePhotoFile(file);
-                              }}
-                              className={`flex flex-col items-center justify-center rounded-xl border-2 border-dashed p-4 text-center cursor-pointer transition-colors ${
-                                isDraggingPhoto
-                                  ? 'border-[#10281E] bg-[#E5EFE8]/60'
-                                  : 'border-[#10281E]/25 bg-white hover:border-[#10281E]/50'
-                              }`}
-                            >
-                              <MatIcon className="!w-6 !h-6 !text-[22px] text-[#8C5828] mb-1">
-                                cloud_upload
+                            <span className="text-[10px] text-[#485E50] mt-0.5">
+                              JPG, PNG, or WebP · Uploaded to R2 ({firebase.r2Status.bucketName || 'sanduwaralanka'})
+                            </span>
+                            <input
+                              type="file"
+                              accept="image/jpeg,image/png,image/webp"
+                              onChange={onSupplyUpdatePhotoFileSelected}
+                              disabled={uploadingPhoto}
+                              className="sr-only"
+                            />
+                          </label>
+
+                          {renderUploadProcessTracker()}
+
+                          {uploadedR2Message && updImage && (
+                            <div className="rounded-xl bg-[#E5EFE8] border border-[#1E8E5A]/30 px-3 py-2 text-[11px] font-medium text-[#10281E] flex items-center gap-2">
+                              <MatIcon className="!w-4 !h-4 !text-[15px] text-[#1E8E5A] shrink-0">
+                                check_circle
                               </MatIcon>
-                              <span className="text-xs font-semibold text-[#10281E]">
-                                {uploadingPhoto
-                                  ? 'Optimizing & uploading to Cloudflare R2...'
-                                  : 'Drag batch photo here or click to browse'}
-                              </span>
-                              <span className="text-[10px] text-[#485E50] mt-0.5">
-                                JPG, PNG, or WebP · Uploaded to R2 ({firebase.r2Status.bucketName || 'bucket'})
-                              </span>
-                              <input
-                                type="file"
-                                accept="image/jpeg,image/png,image/webp"
-                                onChange={onSupplyUpdatePhotoFileSelected}
-                                disabled={uploadingPhoto}
-                                className="sr-only"
-                              />
-                            </label>
-                            {uploadedR2Message && updImage && (
-                              <div className="rounded-xl bg-[#E5EFE8] border border-[#1E8E5A]/30 px-3 py-2 text-[11px] font-medium text-[#10281E] flex items-center gap-2">
-                                <MatIcon className="!w-4 !h-4 !text-[15px] text-[#1E8E5A] shrink-0">
-                                  check_circle
-                                </MatIcon>
-                                <span>{uploadedR2Message}</span>
-                              </div>
-                            )}
-                          </div>
-                        ))}
+                              <span>{uploadedR2Message}</span>
+                            </div>
+                          )}
+                        </div>
+                      )}
                     </div>
 
                     <label className="inline-flex items-center gap-2 text-xs font-semibold text-[#10281E] cursor-pointer">

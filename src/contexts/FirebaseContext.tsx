@@ -29,6 +29,7 @@ import {
   deleteInquiryRecord,
   subscribeAdminMaterialsStream,
   uploadFileToR2,
+  type R2UploadStage,
   migrateLegacyImageToR2Storage,
   deleteR2ImageIfOwnedByApp,
   saveMaterialAvailabilityRecord,
@@ -100,8 +101,9 @@ export interface FirebaseContextValue {
   checkR2Status: () => Promise<void>;
   uploadImageToR2: (
     file: File,
-    folder?: 'site-sections' | 'materials' | 'supply-updates'
-  ) => Promise<{ url: string; key: string }>;
+    folder?: 'site-sections' | 'materials' | 'supply-updates',
+    onStage?: (stage: R2UploadStage, detail?: string) => void
+  ) => Promise<{ url: string; key: string; sizeBytes?: number }>;
   migrateLegacyImageToR2: (
     imageUrl: string,
     folder: 'site-sections' | 'materials' | 'supply-updates',
@@ -595,6 +597,24 @@ export const FirebaseProvider: React.FC<{ children: React.ReactNode }> = ({
     [siteImages]
   );
 
+  const uploadImageToR2 = useCallback(
+    async (
+      file: File,
+      folder: 'site-sections' | 'materials' | 'supply-updates' = 'site-sections',
+      onStage?: (stage: R2UploadStage, detail?: string) => void
+    ) => {
+      const res = await uploadFileToR2(file, folder, onStage);
+      setR2Status((prev) => ({
+        ...prev,
+        configured: true,
+        checked: true,
+        statusReason: 'connected',
+      }));
+      return res;
+    },
+    []
+  );
+
   const contextValue = useMemo<FirebaseContextValue>(
     () => ({
       user,
@@ -622,7 +642,7 @@ export const FirebaseProvider: React.FC<{ children: React.ReactNode }> = ({
       deleteInquiry: deleteInquiryRecord,
       subscribeAdminMaterials: subscribeAdminMaterialsStream,
       checkR2Status,
-      uploadImageToR2: uploadFileToR2,
+      uploadImageToR2,
       migrateLegacyImageToR2: migrateLegacyImageToR2Storage,
       deleteR2ImageIfOwned: deleteR2ImageIfOwnedByApp,
       saveMaterialAvailability: saveMaterialAvailabilityRecord,
