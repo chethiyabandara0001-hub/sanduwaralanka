@@ -3,6 +3,7 @@ import { Outlet, useLocation } from 'react-router';
 import { refreshScrollTriggers } from '../services/gsap-motion';
 import { SiteHeader } from '../components/SiteHeader';
 import { SiteFooter } from '../components/SiteFooter';
+import { FloatingWhatsApp } from '../components/FloatingWhatsApp';
 
 export const MainLayout: React.FC = () => {
   const { pathname, hash } = useLocation();
@@ -28,6 +29,7 @@ export const MainLayout: React.FC = () => {
         <Outlet />
       </main>
       <SiteFooter />
+      <FloatingWhatsApp />
     </div>
   );
 };

@@ -97,28 +97,28 @@ export const ContactPage: React.FC = () => {
   return (
     <div ref={pageRef} className="bg-white text-[#142419]">
       {/* Hero Header */}
-      <section className="bg-[#F9FAF6] pt-14 pb-16 border-b border-slate-100">
+      <section className="bg-[#0F2114] text-white pt-24 pb-12 lg:bg-[#F9FAF6] lg:text-[#142419] lg:pt-14 lg:pb-16">
         <div className="max-w-5xl mx-auto px-4 sm:px-6 lg:px-8 text-center">
           <div
             data-gsap="hero-badge"
-            className="inline-flex items-center justify-center gap-2.5 text-xs font-semibold text-[#225D2B] mb-3"
+            className="inline-flex items-center justify-center gap-2.5 text-xs font-semibold text-[#9AE6A0] lg:text-[#225D2B] mb-3"
           >
-            <span className="w-6 h-[1.5px] bg-[#225D2B]" aria-hidden="true" />
+            <span className="w-6 h-[1.5px] bg-[#9AE6A0] lg:bg-[#225D2B]" aria-hidden="true" />
             <span>Contact Us</span>
-            <span className="w-6 h-[1.5px] bg-[#225D2B]" aria-hidden="true" />
+            <span className="w-6 h-[1.5px] bg-[#9AE6A0] lg:bg-[#225D2B]" aria-hidden="true" />
           </div>
 
           <h1
             data-gsap="hero-title"
-            className="font-display text-3xl sm:text-5xl font-semibold text-[#142419] leading-[1.12] tracking-tight"
+            className="font-display text-3xl sm:text-5xl font-semibold text-white lg:text-[#142419] leading-[1.12] tracking-tight"
           >
             Request a{' '}
-            <em className="italic text-[#225D2B] font-medium">Quotation</em>
+            <em className="italic text-[#88E290] lg:text-[#225D2B] font-medium">Quotation</em>
           </h1>
 
           <p
             data-gsap="hero-subtitle"
-            className="mt-4 text-xs sm:text-sm text-[#526157] max-w-xl mx-auto leading-relaxed"
+            className="mt-4 text-xs sm:text-sm text-white/85 lg:text-[#526157] max-w-xl mx-auto leading-relaxed"
           >
             Tell us what you need. We&apos;ll help you understand product
             availability, quantities, and pricing.

@@ -17,22 +17,27 @@ export const LegalPage: React.FC<LegalPageProps> = ({ mode }) => {
   });
 
   return (
-    <div className="bg-white text-[#142419] py-16 px-4 sm:px-6 lg:px-8">
-      <div className="max-w-4xl mx-auto space-y-8">
-        <div className="rounded-3xl bg-[#F2F5EE] border border-[#225D2B]/10 p-8 sm:p-10 space-y-3">
-          <span className="text-xs font-semibold text-[#225D2B]">
-            {BUSINESS_INFO.companyName}
-          </span>
-          <h1 className="font-display text-3xl sm:text-4xl font-semibold text-[#142419]">
-            {isPrivacy
-              ? 'Privacy Policy'
-              : 'Terms of Service & Trade Inquiry Terms'}
-          </h1>
-          <p className="text-xs sm:text-sm text-[#526157]">
-            Effective for business inquiries and website visitors · Dambadeniya,
-            Kurunegala, Sri Lanka.
-          </p>
+    <div className="bg-white text-[#142419] pb-16">
+      <div className="bg-[#0F2114] text-white pt-24 pb-10 lg:bg-transparent lg:text-[#142419] lg:pt-16 lg:pb-0 px-4 sm:px-6 lg:px-8">
+        <div className="max-w-4xl mx-auto">
+          <div className="rounded-3xl bg-white/10 lg:bg-[#F2F5EE] border border-white/15 lg:border-[#225D2B]/10 p-7 sm:p-10 space-y-3">
+            <span className="text-xs font-semibold text-[#9AE6A0] lg:text-[#225D2B]">
+              {BUSINESS_INFO.companyName}
+            </span>
+            <h1 className="font-display text-3xl sm:text-4xl font-semibold text-white lg:text-[#142419]">
+              {isPrivacy
+                ? 'Privacy Policy'
+                : 'Terms of Service & Trade Inquiry Terms'}
+            </h1>
+            <p className="text-xs sm:text-sm text-white/80 lg:text-[#526157]">
+              Effective for business inquiries and website visitors ·{' '}
+              {BUSINESS_INFO.fullAddress}.
+            </p>
+          </div>
         </div>
+      </div>
+
+      <div className="max-w-4xl mx-auto px-4 sm:px-6 lg:px-8 pt-8 space-y-8">
 
         <div className="rounded-3xl bg-white border border-slate-200/80 p-7 sm:p-10 soft-card-shadow space-y-6 text-xs sm:text-sm text-[#526157] leading-relaxed">
           {isPrivacy ? (

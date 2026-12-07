@@ -17,10 +17,7 @@ export const ContactCtaBanner: React.FC<ContactCtaBannerProps> = ({
   const bgRight = liveSiteImages.heroHusks || SITE_IMAGES.heroHusks;
 
   return (
-    <section
-      data-gsap="reveal"
-      className="relative overflow-hidden bg-[#15341B] text-white"
-    >
+    <section className="relative overflow-hidden bg-[#15341B] text-white">
       <div className="grid grid-cols-1 lg:grid-cols-12">
         {/* Left Dark Botanical Copy Zone */}
         <div className="lg:col-span-8 relative overflow-hidden">
@@ -36,7 +33,10 @@ export const ContactCtaBanner: React.FC<ContactCtaBannerProps> = ({
             aria-hidden="true"
           />
 
-          <div className="relative z-10 max-w-4xl ml-auto px-4 sm:px-8 lg:px-14 py-14 lg:py-16">
+          <div
+            data-gsap="reveal"
+            className="relative z-10 max-w-4xl ml-auto px-4 sm:px-8 lg:px-14 py-14 lg:py-16"
+          >
             {title ? (
               <h2 className="font-display text-3xl sm:text-4xl lg:text-[42px] font-semibold text-white leading-[1.15] tracking-tight">
                 {title}
@@ -69,7 +69,7 @@ export const ContactCtaBanner: React.FC<ContactCtaBannerProps> = ({
         {/* Right Full-Height Natural Texture Crop */}
         <div
           data-gsap="parallax-frame"
-          className="hidden lg:block lg:col-span-4 relative border-l border-white/15 min-h-[240px] overflow-hidden"
+          className="hidden lg:block lg:col-span-4 relative min-h-[240px] overflow-hidden"
         >
           <img
             data-gsap-image

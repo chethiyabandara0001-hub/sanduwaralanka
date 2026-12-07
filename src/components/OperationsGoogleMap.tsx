@@ -69,7 +69,7 @@ const MapCanvasWithMarker: React.FC = () => {
       {infoWindowOpen && marker && (
         <InfoWindow
           anchor={marker}
-          maxWidth={250}
+          maxWidth={260}
           onCloseClick={() => setInfoWindowOpen(false)}
         >
           <div className="p-1 text-[#142419] space-y-1">
@@ -91,12 +91,65 @@ const MapCanvasWithMarker: React.FC = () => {
 
 interface OperationsGoogleMapProps {
   className?: string;
+  fullBleed?: boolean;
 }
 
 export const OperationsGoogleMap: React.FC<OperationsGoogleMapProps> = ({
   className = '',
+  fullBleed = false,
 }) => {
   const apiKey = (import.meta.env.VITE_GOOGLE_MAPS_API_KEY || '').trim();
+
+  if (fullBleed) {
+    return (
+      <div className={`w-full overflow-hidden ${className}`}>
+        {/* Full-Width Interactive Map Canvas */}
+        <div className="relative w-full h-[340px] sm:h-[440px] lg:h-[500px] bg-[#15341B]">
+          {apiKey ? (
+            <APIProvider apiKey={apiKey} language="en" region="LK">
+              <MapCanvasWithMarker />
+            </APIProvider>
+          ) : (
+            <iframe
+              title="Sanduwara Lanka Location Map - Senanayaka Janapadaya, Kallanchiya, Rasnayakapura, Nikawaratiya"
+              src={BUSINESS_INFO.googleMapsEmbedUrl}
+              className="w-full h-full border-0"
+              loading="lazy"
+              referrerPolicy="no-referrer-when-downgrade"
+            />
+          )}
+
+          {/* Floating Bottom Info Bar Overlay */}
+          <div className="pointer-events-none absolute inset-x-0 bottom-3 sm:bottom-4 z-10 px-3 sm:px-6 lg:px-8 pr-20 sm:pr-6">
+            <div className="max-w-7xl mx-auto flex flex-wrap items-center justify-between gap-2.5 sm:gap-3">
+              <div className="pointer-events-auto inline-flex flex-wrap items-center gap-2 sm:gap-3 rounded-2xl bg-[#142419]/92 backdrop-blur-md text-white px-3.5 py-2.5 sm:px-4 sm:py-3 shadow-lg border border-white/15">
+                <span className="inline-flex items-center gap-1.5 text-[11px] sm:text-xs font-semibold text-[#88B87E]">
+                  <span>{BUSINESS_INFO.companyName}</span>
+                </span>
+                <span className="hidden sm:inline text-white/30" aria-hidden="true">|</span>
+                <span className="text-[11px] sm:text-xs text-white/90">
+                  {BUSINESS_INFO.fullAddress}
+                </span>
+                <span className="rounded-full bg-white/15 px-2.5 py-0.5 text-[10px] sm:text-[11px] font-mono font-semibold text-white">
+                  {COORDINATES_DMS_LABEL}
+                </span>
+              </div>
+
+              <a
+                href={BUSINESS_INFO.googleMapsDirectUrl}
+                target="_blank"
+                rel="noopener noreferrer"
+                className="pointer-events-auto inline-flex items-center gap-1.5 rounded-full bg-[#225D2B] hover:bg-[#194720] text-white text-xs font-semibold px-4 py-2.5 sm:px-5 sm:py-3 transition-colors shadow-lg border border-white/15"
+              >
+                <span>Open in Google Maps</span>
+                <span aria-hidden="true">↗</span>
+              </a>
+            </div>
+          </div>
+        </div>
+      </div>
+    );
+  }
 
   return (
     <div

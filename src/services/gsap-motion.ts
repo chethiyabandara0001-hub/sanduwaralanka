@@ -58,6 +58,7 @@ export function animatePage(root: HTMLElement | null): () => void {
     const heroVisuals = root.querySelectorAll('[data-gsap="hero-visual"]');
     const heroTrust = root.querySelectorAll('[data-gsap="hero-trust"]');
     const heroTrustItems = root.querySelectorAll('[data-gsap="hero-trust-item"]');
+    const heroStrip = root.querySelectorAll('[data-gsap="hero-strip"]');
 
     if (
       heroBadges.length ||
@@ -65,7 +66,8 @@ export function animatePage(root: HTMLElement | null): () => void {
       heroSubtitles.length ||
       heroActions.length ||
       heroVisuals.length ||
-      heroTrust.length
+      heroTrust.length ||
+      heroStrip.length
     ) {
       const tl = gsap.timeline({
         delay: 0.12,
@@ -138,6 +140,15 @@ export function animatePage(root: HTMLElement | null): () => void {
           0.62
         );
       }
+
+      if (heroStrip.length) {
+        tl.fromTo(
+          heroStrip,
+          { y: 14, autoAlpha: 0 },
+          { y: 0, autoAlpha: 1, duration: 0.55, ease: 'power2.out' },
+          0.32
+        );
+      }
     }
 
     // 2. Section Headers
@@ -190,17 +201,17 @@ export function animatePage(root: HTMLElement | null): () => void {
     reveals.forEach((block) => {
       gsap.fromTo(
         block,
-        { y: 46, scale: 0.97, autoAlpha: 0 },
+        { y: 28, autoAlpha: 0 },
         {
           y: 0,
-          scale: 1,
           autoAlpha: 1,
-          duration: 0.9,
+          duration: 0.8,
           ease: 'power3.out',
+          clearProps: 'transform',
           scrollTrigger: {
             trigger: block,
-            start: 'top 86%',
-            toggleActions: 'play none none reverse',
+            start: 'top 88%',
+            toggleActions: 'play none none none',
           },
         }
       );

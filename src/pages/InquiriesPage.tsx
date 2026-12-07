@@ -117,17 +117,17 @@ export const InquiriesPage: React.FC = () => {
 
   return (
     <div className="bg-white text-[#142419] pb-20">
-      <section className="bg-[#F9FAF6] py-12 sm:py-16 px-4 sm:px-6 lg:px-8 border-b border-slate-100">
+      <section className="bg-[#0F2114] text-white pt-24 pb-12 lg:bg-[#F9FAF6] lg:text-[#142419] lg:py-16 px-4 sm:px-6 lg:px-8">
         <div className="max-w-7xl mx-auto flex flex-col sm:flex-row sm:items-end justify-between gap-6">
           <div className="space-y-2.5">
-            <span className="inline-flex items-center gap-2 text-xs font-semibold text-[#225D2B]">
-              <span className="w-5 h-[1.5px] bg-[#225D2B]" aria-hidden="true" />
+            <span className="inline-flex items-center gap-2 text-xs font-semibold text-[#9AE6A0] lg:text-[#225D2B]">
+              <span className="w-5 h-[1.5px] bg-[#9AE6A0] lg:bg-[#225D2B]" aria-hidden="true" />
               <span>Trade Quotation History</span>
             </span>
-            <h1 className="font-display text-3xl sm:text-4xl font-semibold text-[#142419]">
+            <h1 className="font-display text-3xl sm:text-4xl font-semibold text-white lg:text-[#142419]">
               Saved Quotation Inquiries
             </h1>
-            <p className="text-xs sm:text-sm text-[#526157] max-w-2xl">
+            <p className="text-xs sm:text-sm text-white/85 lg:text-[#526157] max-w-2xl">
               Review your submitted coconut husk and husk chip material inquiries or
               follow up directly with our team.
             </p>
