@@ -22,7 +22,9 @@ export const AboutPage: React.FC = () => {
   });
 
   const pageRef = useGsapPage<HTMLDivElement>();
-  const { liveSiteImages } = useFirebase();
+  const { getSectionSlotImage, getSectionSlotAlt } = useFirebase();
+
+  const resourceSlotIds = ['about_resource_1', 'about_resource_2', 'about_resource_3'] as const;
 
   return (
     <div ref={pageRef} className="bg-white text-[#142419]">
@@ -65,8 +67,8 @@ export const AboutPage: React.FC = () => {
           >
             <div data-gsap-col="left" className="lg:col-span-6">
               <OrganicPhoto
-                src={liveSiteImages.heroHusks || SITE_IMAGES.heroHusks}
-                alt="Coconut husks harvested in Sri Lanka"
+                src={getSectionSlotImage('about_hero_feature', SITE_IMAGES.heroHusks)}
+                alt={getSectionSlotAlt('about_hero_feature', 'Coconut husks harvested in Sri Lanka')}
                 variant="husks"
                 aspectClass="aspect-[4/3]"
               />
@@ -169,7 +171,7 @@ export const AboutPage: React.FC = () => {
             data-gsap="stagger-grid"
             className="grid grid-cols-1 md:grid-cols-3 gap-6"
           >
-            {RESOURCE_UTILIZATION_FLOW.map((item) => (
+            {RESOURCE_UTILIZATION_FLOW.map((item, idx) => (
               <div
                 key={item.title}
                 data-gsap-card
@@ -177,8 +179,8 @@ export const AboutPage: React.FC = () => {
               >
                 <div className="w-14 h-14 rounded-full overflow-hidden border-2 border-white shadow-sm mb-4">
                   <img
-                    src={item.image}
-                    alt={item.title}
+                    src={getSectionSlotImage(resourceSlotIds[idx], item.image)}
+                    alt={getSectionSlotAlt(resourceSlotIds[idx], item.title)}
                     loading="lazy"
                     referrerPolicy="no-referrer"
                     className="w-full h-full object-cover"

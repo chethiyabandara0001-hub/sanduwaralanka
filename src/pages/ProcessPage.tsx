@@ -15,12 +15,12 @@ export const ProcessPage: React.FC = () => {
   });
 
   const pageRef = useGsapPage<HTMLDivElement>();
-  const { liveSiteImages } = useFirebase();
+  const { getSectionSlotImage } = useFirebase();
 
   const stepImages = [
-    liveSiteImages.heroHusks || SITE_IMAGES.heroHusks,
-    liveSiteImages.preparationYard || SITE_IMAGES.preparationYard,
-    liveSiteImages.supplyBales || SITE_IMAGES.supplyBales,
+    getSectionSlotImage('process_stage_1', SITE_IMAGES.heroHusks),
+    getSectionSlotImage('process_stage_2', SITE_IMAGES.preparationYard),
+    getSectionSlotImage('process_stage_3', SITE_IMAGES.supplyBales),
   ];
 
   return (

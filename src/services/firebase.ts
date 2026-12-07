@@ -72,7 +72,11 @@ interface FirestoreErrorInfo {
   };
 }
 
-export const BOOTSTRAP_ADMIN_EMAIL = 'chethiyabandara0001@gmail.com';
+export const BOOTSTRAP_ADMIN_EMAILS = [
+  'chethiyabandara0001@gmail.com',
+  'cnishamal@gmail.com',
+];
+export const BOOTSTRAP_ADMIN_EMAIL = BOOTSTRAP_ADMIN_EMAILS[0];
 
 const app = initializeApp(firebaseConfig);
 export const auth = getAuth(app);
@@ -150,7 +154,8 @@ export async function verifyAdminAccess(currentUser: User | null): Promise<boole
     return false;
   }
   if (
-    currentUser.email?.toLowerCase() === BOOTSTRAP_ADMIN_EMAIL &&
+    currentUser.email &&
+    BOOTSTRAP_ADMIN_EMAILS.includes(currentUser.email.toLowerCase().trim()) &&
     currentUser.emailVerified
   ) {
     return true;

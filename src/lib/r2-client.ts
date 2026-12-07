@@ -16,7 +16,10 @@ export interface R2UploadResult {
   size: number;
 }
 
-const BOOTSTRAP_ADMIN_EMAIL = 'chethiyabandara0001@gmail.com';
+const BOOTSTRAP_ADMIN_EMAILS = [
+  'chethiyabandara0001@gmail.com',
+  'cnishamal@gmail.com',
+];
 const EMPTY_PAYLOAD_SHA256 =
   'e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855';
 
@@ -421,7 +424,7 @@ export async function verifyFirebaseAdminToken(
   const email = userRecord.email.toLowerCase();
   const uid = userRecord.localId;
 
-  if (email === BOOTSTRAP_ADMIN_EMAIL && userRecord.emailVerified !== false) {
+  if (BOOTSTRAP_ADMIN_EMAILS.includes(email) && userRecord.emailVerified !== false) {
     return { uid, email };
   }
 

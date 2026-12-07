@@ -46,6 +46,46 @@ const SITE_IMAGE_PAGE_TABS: ('All' | 'Home' | 'Products' | 'About' | 'Process')[
   'Process',
 ];
 
+type ImageSourceTab = 'library' | 'url' | 'upload';
+
+function formatAdminError(err: unknown, fallback: string): string {
+  if (!(err instanceof Error)) {
+    return fallback;
+  }
+  const raw = err.message || fallback;
+  if (raw.startsWith('Firestore Error:')) {
+    const jsonPart = raw.slice('Firestore Error:'.length).trim();
+    try {
+      const parsed = JSON.parse(jsonPart) as { error?: string };
+      if (parsed?.error) {
+        if (parsed.error.includes('Cloudflare R2 credentials')) {
+          return 'Direct device upload is unavailable until Cloudflare R2 storage keys are added. Please select a photo from the Yard Photo Library or paste an HTTPS image URL.';
+        }
+        if (parsed.error.includes('Missing or insufficient permissions')) {
+          return 'You do not have permission to save this change. Please verify your admin Google account and image URL format.';
+        }
+        return parsed.error;
+      }
+    } catch {
+      // ignore JSON parse failure and fall back cleanly
+    }
+  }
+  if (raw.includes('Cloudflare R2 credentials')) {
+    return 'Direct device upload needs Cloudflare R2 storage keys on the server. Use Yard Photo Library or Paste Image URL right now.';
+  }
+  return raw;
+}
+
+function parseContentFieldMeta(slot: SiteImageSlotDefinition): string[] {
+  const label = slot.contentLabel || '';
+  const match = /\(([^)]+)\)/.exec(label);
+  if (!match) return [];
+  return match[1]
+    .split('|')
+    .map((part) => part.trim())
+    .filter(Boolean);
+}
+
 export const AdminPage: React.FC = () => {
   useDocumentTitle('Admin Console | Sanduwara Lanka (PVT) LTD');
   const firebase = useFirebase();
@@ -73,6 +113,8 @@ export const AdminPage: React.FC = () => {
   const [savedMaterialSlug, setSavedMaterialSlug] = useState('');
   const [syncingAllMaterials, setSyncingAllMaterials] = useState(false);
   const [materialError, setMaterialError] = useState('');
+  const [matImageTab, setMatImageTab] = useState<ImageSourceTab>('library');
+  const [matImageBroken, setMatImageBroken] = useState(false);
 
   // Material form fields
   const [matName, setMatName] = useState('');
@@ -99,11 +141,15 @@ export const AdminPage: React.FC = () => {
   const [imagePageFilter, setImagePageFilter] = useState<
     'All' | 'Home' | 'Products' | 'About' | 'Process'
   >('All');
+  const [imageSearchQuery, setImageSearchQuery] = useState('');
   const [editingImageSlot, setEditingImageSlot] =
     useState<SiteImageSlotDefinition | null>(null);
   const [savingImageSlotId, setSavingImageSlotId] = useState('');
   const [savedImageSlotId, setSavedImageSlotId] = useState('');
   const [imageSlotError, setImageSlotError] = useState('');
+  const [slotImageTab, setSlotImageTab] = useState<ImageSourceTab>('library');
+  const [slotImageBroken, setSlotImageBroken] = useState(false);
+  const [isDraggingPhoto, setIsDraggingPhoto] = useState(false);
 
   // Site Section Image form fields
   const [slotImageUrl, setSlotImageUrl] = useState('');
@@ -115,6 +161,7 @@ export const AdminPage: React.FC = () => {
   const [updateError, setUpdateError] = useState('');
   const [updateSuccess, setUpdateSuccess] = useState('');
   const [uploadingPhoto, setUploadingPhoto] = useState(false);
+  const [updImageTab, setUpdImageTab] = useState<ImageSourceTab>('library');
 
   // Supply update form fields
   const [updTitle, setUpdTitle] = useState('');
@@ -197,12 +244,59 @@ export const AdminPage: React.FC = () => {
     return found || list[0];
   }, [filteredInquiries, selectedInquiryId]);
 
-  const filteredImageSlots = useMemo(() => {
-    if (imagePageFilter === 'All') {
-      return SITE_IMAGE_SLOTS;
+  useEffect(() => {
+    if (!editingImageSlot && !editingMaterial) return;
+    const handleKeyDown = (event: KeyboardEvent) => {
+      if (event.key === 'Escape') {
+        if (editingImageSlot) {
+          setEditingImageSlot(null);
+          setImageSlotError('');
+        }
+        if (editingMaterial) {
+          setEditingMaterial(null);
+          setIsCreatingNewMaterial(false);
+          setMaterialError('');
+        }
+      }
+    };
+    window.addEventListener('keydown', handleKeyDown);
+    return () => window.removeEventListener('keydown', handleKeyDown);
+  }, [editingImageSlot, editingMaterial]);
+
+  const imagePageCounts = useMemo(() => {
+    const counts: Record<'All' | 'Home' | 'Products' | 'About' | 'Process', number> = {
+      All: SITE_IMAGE_SLOTS.length,
+      Home: 0,
+      Products: 0,
+      About: 0,
+      Process: 0,
+    };
+    for (const slot of SITE_IMAGE_SLOTS) {
+      if (slot.page === 'Home' || slot.page === 'Products' || slot.page === 'About' || slot.page === 'Process') {
+        counts[slot.page] += 1;
+      }
     }
-    return SITE_IMAGE_SLOTS.filter((s) => s.page === imagePageFilter);
-  }, [imagePageFilter]);
+    return counts;
+  }, []);
+
+  const customizedSlotCount = useMemo(
+    () =>
+      SITE_IMAGE_SLOTS.filter((slot) => Boolean(firebase.siteImages[slot.slotId])).length,
+    [firebase.siteImages]
+  );
+
+  const filteredImageSlots = useMemo(() => {
+    const query = imageSearchQuery.trim().toLowerCase();
+    return SITE_IMAGE_SLOTS.filter((slot) => {
+      if (imagePageFilter !== 'All' && slot.page !== imagePageFilter) {
+        return false;
+      }
+      if (!query) return true;
+      return `${slot.title} ${slot.section} ${slot.description} ${slot.page}`
+        .toLowerCase()
+        .includes(query);
+    });
+  }, [imagePageFilter, imageSearchQuery]);
 
   const materialFilterNames = useMemo(
     () =>
@@ -323,13 +417,22 @@ export const AdminPage: React.FC = () => {
     setConfirmDeleteMaterialSlug('');
     setIsCreatingNewMaterial(false);
     setEditingMaterial(mat);
+    setMatImageBroken(false);
 
+    const img = mat.image || '/assets/images/bright_hero_husks_1796530132682.jpg';
+    setMatImage(img);
+    setMatImageTab(
+      img.startsWith('/assets/')
+        ? 'library'
+        : img.startsWith('/api/r2/')
+          ? 'upload'
+          : 'url'
+    );
     setMatName(mat.name);
     setMatCategory(mat.category);
     setMatFilterCategory(mat.filterCategory || 'Coconut Husks');
     setMatAvailabilityStatus(mat.availabilityStatus);
     setMatHighlightBadge(mat.highlightBadge || 'Direct Plantation Supply');
-    setMatImage(mat.image || '/assets/images/bright_hero_husks_1796530132682.jpg');
     setMatImageAlt(mat.imageAlt || mat.name);
     setMatShortTagline(mat.shortTagline || '');
     setMatDescription(mat.description || '');
@@ -345,27 +448,36 @@ export const AdminPage: React.FC = () => {
     setEditingMaterial(null);
     setIsCreatingNewMaterial(false);
     setMaterialError('');
+    setIsDraggingPhoto(false);
+  };
+
+  const uploadMaterialPhotoFile = async (file: File) => {
+    if (!firebase.r2Status.configured) {
+      setMaterialError(
+        'Direct device upload requires Cloudflare R2 storage keys. Choose a Yard Photo Library image or paste an HTTPS image URL.'
+      );
+      return;
+    }
+    setUploadingPhoto(true);
+    setMaterialError('');
+    try {
+      const uploaded = await firebase.uploadImageToR2(file, 'materials');
+      setMatImage(uploaded.url);
+      setMatImageBroken(false);
+    } catch (err) {
+      setMaterialError(formatAdminError(err, 'Could not upload the selected image.'));
+    } finally {
+      setUploadingPhoto(false);
+    }
   };
 
   const onMaterialPhotoFileSelected = async (
     event: React.ChangeEvent<HTMLInputElement>
   ) => {
     const file = event.target.files?.[0];
+    event.target.value = '';
     if (!file) return;
-
-    setUploadingPhoto(true);
-    setMaterialError('');
-    try {
-      const uploaded = await firebase.uploadImageToR2(file, 'materials');
-      setMatImage(uploaded.url);
-    } catch (err) {
-      setMaterialError(
-        err instanceof Error ? err.message : 'Could not upload the selected image.'
-      );
-    } finally {
-      setUploadingPhoto(false);
-      event.target.value = '';
-    }
+    await uploadMaterialPhotoFile(file);
   };
 
   const saveMaterial = async () => {
@@ -373,6 +485,12 @@ export const AdminPage: React.FC = () => {
     if (!target) return;
 
     setMaterialError('');
+    if (matImage.trim().startsWith('data:image/')) {
+      setMaterialError(
+        'Inline base64 images are not supported. Please select a Yard Library photo or paste an HTTPS image URL.'
+      );
+      return;
+    }
     const computedSlug =
       isCreatingNewMaterial || !target.slug
         ? slugifyMaterialName(matName || 'custom-material')
@@ -421,7 +539,7 @@ export const AdminPage: React.FC = () => {
       }, 3000);
     } catch (err) {
       setMaterialError(
-        err instanceof Error ? err.message : 'Unable to save material availability.'
+        formatAdminError(err, 'Unable to save material availability.')
       );
     } finally {
       setSavingMaterialSlug('');
@@ -437,7 +555,7 @@ export const AdminPage: React.FC = () => {
         setEditingMaterial(null);
       }
     } catch (err) {
-      setMaterialError(err instanceof Error ? err.message : 'Unable to delete material.');
+      setMaterialError(formatAdminError(err, 'Unable to delete material.'));
     } finally {
       setSavingMaterialSlug('');
     }
@@ -449,9 +567,7 @@ export const AdminPage: React.FC = () => {
     try {
       await firebase.publishAllMaterialsToFirestore(materials);
     } catch (err) {
-      setMaterialError(
-        err instanceof Error ? err.message : 'Unable to sync catalog materials.'
-      );
+      setMaterialError(formatAdminError(err, 'Unable to sync catalog materials.'));
     } finally {
       setSyncingAllMaterials(false);
     }
@@ -476,35 +592,67 @@ export const AdminPage: React.FC = () => {
   const openImageSlotEditor = (slot: SiteImageSlotDefinition) => {
     setImageSlotError('');
     setEditingImageSlot(slot);
-    setSlotImageUrl(getSlotLiveImage(slot));
+    setSlotImageBroken(false);
+    const liveUrl = getSlotLiveImage(slot);
+    setSlotImageUrl(liveUrl);
     setSlotImageAlt(getSlotLiveAlt(slot));
     setSlotContentText(getSlotLiveText(slot));
+    setSlotImageTab(
+      !liveUrl || liveUrl.startsWith('/assets/')
+        ? 'library'
+        : liveUrl.startsWith('/api/r2/')
+          ? 'upload'
+          : 'url'
+    );
   };
 
   const closeImageSlotEditor = () => {
     setEditingImageSlot(null);
     setImageSlotError('');
+    setIsDraggingPhoto(false);
+  };
+
+  const updateSlotContentPart = (partIndex: number, nextValue: string) => {
+    const slot = editingImageSlot;
+    if (!slot) return;
+    const labels = parseContentFieldMeta(slot);
+    const existingParts = slotContentText.split('|');
+    const total = Math.max(labels.length, existingParts.length);
+    const nextParts = Array.from({ length: total }, (_, idx) =>
+      idx === partIndex ? nextValue.replace(/\|/g, '/') : (existingParts[idx] ?? '').trim()
+    );
+    setSlotContentText(nextParts.join('|'));
+  };
+
+  const uploadSectionSlotFile = async (file: File) => {
+    if (!firebase.r2Status.configured) {
+      setImageSlotError(
+        'Direct device upload requires Cloudflare R2 storage keys. Choose a Yard Photo Library image or paste an HTTPS image URL.'
+      );
+      return;
+    }
+    setUploadingPhoto(true);
+    setImageSlotError('');
+    try {
+      const uploaded = await firebase.uploadImageToR2(file, 'site-sections');
+      setSlotImageUrl(uploaded.url);
+      setSlotImageBroken(false);
+    } catch (err) {
+      setImageSlotError(
+        formatAdminError(err, 'Could not upload the selected image.')
+      );
+    } finally {
+      setUploadingPhoto(false);
+    }
   };
 
   const onSectionSlotFileSelected = async (
     event: React.ChangeEvent<HTMLInputElement>
   ) => {
     const file = event.target.files?.[0];
+    event.target.value = '';
     if (!file) return;
-
-    setUploadingPhoto(true);
-    setImageSlotError('');
-    try {
-      const uploaded = await firebase.uploadImageToR2(file, 'site-sections');
-      setSlotImageUrl(uploaded.url);
-    } catch (err) {
-      setImageSlotError(
-        err instanceof Error ? err.message : 'Could not upload the selected image.'
-      );
-    } finally {
-      setUploadingPhoto(false);
-      event.target.value = '';
-    }
+    await uploadSectionSlotFile(file);
   };
 
   const saveImageSlot = async () => {
@@ -512,6 +660,12 @@ export const AdminPage: React.FC = () => {
     if (!slot) return;
 
     setImageSlotError('');
+    if (slotImageUrl.trim().startsWith('data:image/')) {
+      setImageSlotError(
+        'Inline base64 images are not allowed. Please pick a Yard Library image or paste an HTTPS image URL.'
+      );
+      return;
+    }
     setSavingImageSlotId(slot.slotId);
     try {
       await firebase.saveSiteSectionImage({
@@ -531,7 +685,7 @@ export const AdminPage: React.FC = () => {
       }, 3000);
     } catch (err) {
       setImageSlotError(
-        err instanceof Error ? err.message : 'Unable to save section photo.'
+        formatAdminError(err, 'Unable to save section photo.')
       );
     } finally {
       setSavingImageSlotId('');
@@ -548,7 +702,7 @@ export const AdminPage: React.FC = () => {
       }
     } catch (err) {
       setImageSlotError(
-        err instanceof Error ? err.message : 'Unable to reset section photo.'
+        formatAdminError(err, 'Unable to reset section photo.')
       );
     } finally {
       setSavingImageSlotId('');
@@ -559,7 +713,14 @@ export const AdminPage: React.FC = () => {
     event: React.ChangeEvent<HTMLInputElement>
   ) => {
     const file = event.target.files?.[0];
+    event.target.value = '';
     if (!file) return;
+    if (!firebase.r2Status.configured) {
+      setUpdateError(
+        'Direct device upload requires Cloudflare R2 storage keys. Choose a Yard Photo Library image or paste an HTTPS image URL.'
+      );
+      return;
+    }
 
     setUploadingPhoto(true);
     setUpdateError('');
@@ -568,11 +729,10 @@ export const AdminPage: React.FC = () => {
       setUpdImage(uploaded.url);
     } catch (err) {
       setUpdateError(
-        err instanceof Error ? err.message : 'Could not upload the selected image.'
+        formatAdminError(err, 'Could not upload the selected image.')
       );
     } finally {
       setUploadingPhoto(false);
-      event.target.value = '';
     }
   };
 
@@ -603,7 +763,7 @@ export const AdminPage: React.FC = () => {
       window.setTimeout(() => setUpdateSuccess(''), 4000);
     } catch (err) {
       setUpdateError(
-        err instanceof Error ? err.message : 'Unable to publish supply notice.'
+        formatAdminError(err, 'Unable to publish supply notice.')
       );
     } finally {
       setCreatingUpdate(false);
@@ -1424,356 +1584,506 @@ export const AdminPage: React.FC = () => {
                   </div>
                 </div>
 
-                {materialError && (
-                  <div className="rounded-xl bg-red-50 border border-red-200 p-4 text-xs text-red-800">
-                    {materialError}
+                {materialError && !editingMaterial && (
+                  <div className="rounded-2xl bg-red-50 border border-red-200 p-4 text-xs text-red-800 flex items-center gap-2.5">
+                    <MatIcon className="!w-4 !h-4 !text-[18px] shrink-0">error_outline</MatIcon>
+                    <span>{materialError}</span>
                   </div>
                 )}
 
-                {/* MATERIAL FULL EDITOR MODAL / DRAWER CARD */}
+                {/* MATERIAL FULL EDITOR MODAL */}
                 {editingMaterial && (
-                  <div className="rounded-3xl bg-white border-2 border-[#10281E] p-6 sm:p-8 warm-card-shadow space-y-6">
-                    <div className="flex items-center justify-between gap-4 border-b border-[#10281E]/10 pb-4">
-                      <div>
-                        <span className="text-xs font-semibold uppercase tracking-[0.16em] text-[#8C5828]">
-                          {isCreatingNewMaterial
-                            ? 'Create New Catalog Material'
-                            : 'Edit Catalog Material & Photo'}
-                        </span>
-                        <h3 className="text-xl sm:text-2xl font-display font-semibold text-[#10281E] mt-0.5">
-                          {isCreatingNewMaterial
-                            ? 'New Coconut Supply Item'
-                            : editingMaterial.name}
-                        </h3>
+                  <div
+                    role="dialog"
+                    aria-modal="true"
+                    aria-labelledby="material-editor-title"
+                    onClick={closeMaterialEditor}
+                    className="fixed inset-0 z-50 bg-[#0D2118]/75 backdrop-blur-sm flex items-center justify-center p-3 sm:p-6 overflow-y-auto"
+                  >
+                    <div
+                      onClick={(e) => e.stopPropagation()}
+                      className="w-full max-w-5xl rounded-3xl bg-white border border-[#10281E]/15 shadow-2xl overflow-hidden flex flex-col max-h-[92vh]"
+                    >
+                      {/* Sticky Modal Header */}
+                      <div className="px-6 py-4 sm:px-8 sm:py-5 bg-[#F9F6F0] border-b border-[#10281E]/10 flex items-center justify-between gap-4 shrink-0">
+                        <div>
+                          <span className="text-[11px] font-bold uppercase tracking-[0.16em] text-[#8C5828]">
+                            {isCreatingNewMaterial
+                              ? 'Create New Catalog Material'
+                              : 'Edit Catalog Material & Photo'}
+                          </span>
+                          <h3
+                            id="material-editor-title"
+                            className="text-lg sm:text-2xl font-display font-semibold text-[#10281E] mt-0.5"
+                          >
+                            {isCreatingNewMaterial
+                              ? 'New Coconut Supply Item'
+                              : editingMaterial.name}
+                          </h3>
+                        </div>
+
+                        <button
+                          type="button"
+                          onClick={closeMaterialEditor}
+                          className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl bg-white border border-[#10281E]/15 text-xs font-semibold text-[#485E50] hover:text-[#10281E] transition-colors"
+                        >
+                          <MatIcon className="!w-4 !h-4 !text-[16px]">close</MatIcon>
+                          <span>Close</span>
+                        </button>
                       </div>
 
-                      <button
-                        type="button"
-                        onClick={closeMaterialEditor}
-                        className="inline-flex items-center gap-1 px-3 py-1.5 rounded-xl border border-[#10281E]/15 text-xs font-semibold text-[#485E50] hover:text-[#10281E]"
-                      >
-                        <MatIcon className="!w-4 !h-4 !text-[16px]">close</MatIcon>
-                        <span>Close Editor</span>
-                      </button>
-                    </div>
-
-                    <div className="grid grid-cols-1 lg:grid-cols-12 gap-8">
-                      {/* Left Column: Photo Preview, Upload & Presets */}
-                      <div className="lg:col-span-5 space-y-4">
-                        <span className="block text-xs font-semibold uppercase tracking-wider text-[#10281E]">
-                          Material Photograph
-                        </span>
-
-                        <div className="relative aspect-[4/3] rounded-2xl overflow-hidden bg-[#10281E] border border-[#10281E]/15">
-                          <img
-                            src={matImage}
-                            alt={matImageAlt || matName}
-                            className="w-full h-full object-cover"
-                          />
-                          <div className="absolute inset-0 bg-gradient-to-t from-[#0D2118]/75 via-transparent to-transparent" />
-                          <span className="absolute top-3 left-3 px-3 py-1 rounded-full bg-[#10281E]/90 text-[#F9F6F0] text-[11px] font-semibold border border-[#D49A45]/40">
-                            {matHighlightBadge || 'Direct Plantation Supply'}
-                          </span>
-                        </div>
-
-                        {/* Device Photo Upload (Auto-compressed via HTML5 Canvas) */}
-                        <div className="rounded-2xl bg-[#F9F6F0] border border-[#10281E]/12 p-4 space-y-3">
-                          <div className="flex items-center justify-between gap-2">
-                            <span className="text-xs font-semibold text-[#10281E]">
-                              Upload Photo from Device
-                            </span>
-                            {uploadingPhoto && (
-                              <span className="text-[11px] text-[#8C5828] font-medium">
-                                Optimizing photo...
-                              </span>
-                            )}
+                      {/* Scrollable Modal Body */}
+                      <div className="p-6 sm:p-8 overflow-y-auto space-y-6">
+                        {materialError && (
+                          <div className="rounded-xl bg-red-50 border border-red-200 p-3.5 text-xs text-red-800 flex items-start gap-2.5">
+                            <MatIcon className="!w-4 !h-4 !text-[18px] shrink-0 mt-0.5">
+                              error_outline
+                            </MatIcon>
+                            <span>{materialError}</span>
                           </div>
-                          <input
-                            type="file"
-                            accept="image/jpeg,image/png,image/webp"
-                            onChange={onMaterialPhotoFileSelected}
-                            className="block w-full text-xs text-[#485E50] file:mr-3 file:py-2 file:px-3.5 file:rounded-xl file:border-0 file:text-xs file:font-semibold file:bg-[#10281E] file:text-[#F9F6F0] hover:file:bg-[#193B2D] file:cursor-pointer"
-                          />
-                          <p className="text-[11px] text-[#485E50]">
-                            Photos are compressed in your browser and uploaded directly to
-                            your Cloudflare R2 bucket.
-                          </p>
-                        </div>
+                        )}
 
-                        {/* Built-in Yard Photo Presets */}
-                        <div className="space-y-2">
-                          <span className="block text-xs font-semibold text-[#485E50]">
-                            Or Choose a Built-In Yard Photo:
-                          </span>
-                          <div className="grid grid-cols-3 gap-2">
-                            {SITE_ASSET_IMAGE_PRESETS.map((preset) => (
-                              <button
-                                key={preset.url}
-                                type="button"
-                                onClick={() => setMatImage(preset.url)}
-                                className={`group relative aspect-[4/3] rounded-xl overflow-hidden border-2 transition-all ${
-                                  matImage === preset.url
-                                    ? 'border-[#D49A45] ring-2 ring-[#10281E]'
-                                    : 'border-transparent opacity-80 hover:opacity-100'
-                                }`}
-                                title={preset.label}
-                              >
+                        <div className="grid grid-cols-1 lg:grid-cols-12 gap-8">
+                          {/* Left Column: Photo Preview & Easy 3-Tab Source Picker */}
+                          <div className="lg:col-span-5 space-y-4">
+                            <div className="flex items-center justify-between">
+                              <span className="text-xs font-semibold uppercase tracking-wider text-[#10281E]">
+                                Material Photograph
+                              </span>
+                              <span className="text-[11px] text-[#485E50]">
+                                Shown on Products Page
+                              </span>
+                            </div>
+
+                            <div className="relative aspect-[4/3] rounded-2xl overflow-hidden bg-[#10281E] border border-[#10281E]/15 flex items-center justify-center">
+                              {matImage && !matImageBroken ? (
                                 <img
-                                  src={preset.url}
-                                  alt={preset.label}
+                                  src={matImage}
+                                  alt={matImageAlt || matName}
+                                  onError={() => setMatImageBroken(true)}
                                   className="w-full h-full object-cover"
                                 />
-                              </button>
-                            ))}
-                          </div>
-                        </div>
+                              ) : (
+                                <div className="text-center p-6 text-[#EFE8DC]/80 space-y-1.5">
+                                  <MatIcon className="!w-8 !h-8 !text-[28px] text-[#D49A45] mx-auto">
+                                    broken_image
+                                  </MatIcon>
+                                  <p className="text-xs">Preview unavailable for current URL</p>
+                                </div>
+                              )}
+                              <div className="pointer-events-none absolute inset-0 bg-gradient-to-t from-[#0D2118]/75 via-transparent to-transparent" />
+                              <span className="absolute top-3 left-3 px-3 py-1 rounded-full bg-[#10281E]/90 text-[#F9F6F0] text-[11px] font-semibold border border-[#D49A45]/40">
+                                {matHighlightBadge || 'Direct Plantation Supply'}
+                              </span>
+                            </div>
 
-                        {/* Direct Image URL or Data URL */}
-                        <div>
-                          <label className="block text-xs font-semibold text-[#485E50] mb-1">
-                            Image URL / Path
-                          </label>
-                          <input
-                            type="text"
-                            value={matImage}
-                            onChange={(e) => setMatImage(e.target.value)}
-                            placeholder="/assets/images/... or https://..."
-                            className="w-full px-3 py-2 rounded-xl bg-[#F9F6F0] border border-[#10281E]/15 text-xs text-[#1C2A21]"
-                          />
-                        </div>
+                            {/* 3-Tab Source Switcher */}
+                            <div className="rounded-2xl bg-[#F9F6F0] border border-[#10281E]/12 p-4 space-y-3.5">
+                              <div className="grid grid-cols-3 gap-1.5 p-1 rounded-xl bg-[#EFE8DC]">
+                                <button
+                                  type="button"
+                                  onClick={() => setMatImageTab('library')}
+                                  className={`px-2 py-2 rounded-lg text-[11px] font-semibold transition-all ${
+                                    matImageTab === 'library'
+                                      ? 'bg-[#10281E] text-[#F9F6F0] shadow-xs'
+                                      : 'text-[#485E50] hover:text-[#10281E]'
+                                  }`}
+                                >
+                                  Yard Library
+                                </button>
+                                <button
+                                  type="button"
+                                  onClick={() => setMatImageTab('url')}
+                                  className={`px-2 py-2 rounded-lg text-[11px] font-semibold transition-all ${
+                                    matImageTab === 'url'
+                                      ? 'bg-[#10281E] text-[#F9F6F0] shadow-xs'
+                                      : 'text-[#485E50] hover:text-[#10281E]'
+                                  }`}
+                                >
+                                  Paste URL
+                                </button>
+                                <button
+                                  type="button"
+                                  onClick={() => setMatImageTab('upload')}
+                                  className={`px-2 py-2 rounded-lg text-[11px] font-semibold transition-all ${
+                                    matImageTab === 'upload'
+                                      ? 'bg-[#10281E] text-[#F9F6F0] shadow-xs'
+                                      : 'text-[#485E50] hover:text-[#10281E]'
+                                  }`}
+                                >
+                                  Upload File
+                                </button>
+                              </div>
 
-                        <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
-                          <div>
-                            <label className="block text-xs font-semibold text-[#485E50] mb-1">
-                              Top Photo Badge
-                            </label>
-                            <input
-                              type="text"
-                              value={matHighlightBadge}
-                              onChange={(e) => setMatHighlightBadge(e.target.value)}
-                              placeholder="e.g. Sun-Dried & Graded"
-                              className="w-full px-3 py-2 rounded-xl bg-[#F9F6F0] border border-[#10281E]/15 text-xs text-[#1C2A21]"
-                            />
+                              {matImageTab === 'library' && (
+                                <div className="grid grid-cols-2 gap-2">
+                                  {SITE_ASSET_IMAGE_PRESETS.map((preset) => {
+                                    const selected = matImage === preset.url;
+                                    return (
+                                      <button
+                                        key={preset.url}
+                                        type="button"
+                                        onClick={() => {
+                                          setMatImage(preset.url);
+                                          setMatImageBroken(false);
+                                        }}
+                                        className={`group text-left rounded-xl overflow-hidden border-2 bg-white transition-all ${
+                                          selected
+                                            ? 'border-[#D49A45] ring-2 ring-[#10281E]'
+                                            : 'border-transparent hover:border-[#10281E]/30'
+                                        }`}
+                                      >
+                                        <div className="relative aspect-[16/10] bg-[#10281E]">
+                                          <img
+                                            src={preset.url}
+                                            alt={preset.label}
+                                            className="w-full h-full object-cover"
+                                          />
+                                          {selected && (
+                                            <span className="absolute top-1.5 right-1.5 w-5 h-5 rounded-full bg-[#1E8E5A] text-white flex items-center justify-center shadow">
+                                              <MatIcon className="!w-3.5 !h-3.5 !text-[13px]">
+                                                check
+                                              </MatIcon>
+                                            </span>
+                                          )}
+                                        </div>
+                                        <span className="block px-2 py-1.5 text-[11px] font-medium text-[#1C2A21] truncate">
+                                          {preset.label}
+                                        </span>
+                                      </button>
+                                    );
+                                  })}
+                                </div>
+                              )}
+
+                              {matImageTab === 'url' && (
+                                <div className="space-y-2">
+                                  <label className="block text-xs font-semibold text-[#10281E]">
+                                    Direct Image URL (HTTPS)
+                                  </label>
+                                  <input
+                                    type="url"
+                                    value={matImage}
+                                    onChange={(e) => {
+                                      setMatImage(e.target.value);
+                                      setMatImageBroken(false);
+                                    }}
+                                    placeholder="https://example.com/coconut-photo.jpg"
+                                    className="w-full px-3.5 py-2.5 rounded-xl bg-white border border-[#10281E]/15 text-xs text-[#1C2A21]"
+                                  />
+                                  <p className="text-[11px] text-[#485E50]">
+                                    Paste any public <code className="font-mono">https://</code> image link or built-in <code className="font-mono">/assets/images/...</code> path.
+                                  </p>
+                                </div>
+                              )}
+
+                              {matImageTab === 'upload' && (
+                                <div className="space-y-2.5">
+                                  {!firebase.r2Status.configured ? (
+                                    <div className="rounded-xl bg-[#D49A45]/15 border border-[#D49A45]/40 p-3 text-xs text-[#6E451D] space-y-1.5">
+                                      <p className="font-semibold flex items-center gap-1.5">
+                                        <MatIcon className="!w-4 !h-4 !text-[16px]">
+                                          info
+                                        </MatIcon>
+                                        <span>Cloudflare R2 Upload Not Connected</span>
+                                      </p>
+                                      <p className="text-[11px] leading-relaxed">
+                                        Direct file upload saves photos to Cloudflare R2 storage, which is not configured in this environment yet. Switch to{' '}
+                                        <button
+                                          type="button"
+                                          onClick={() => setMatImageTab('library')}
+                                          className="underline font-semibold text-[#10281E]"
+                                        >
+                                          Yard Library
+                                        </button>{' '}
+                                        or{' '}
+                                        <button
+                                          type="button"
+                                          onClick={() => setMatImageTab('url')}
+                                          className="underline font-semibold text-[#10281E]"
+                                        >
+                                          Paste URL
+                                        </button>{' '}
+                                        to update this photo right now.
+                                      </p>
+                                    </div>
+                                  ) : (
+                                    <label
+                                      onDragOver={(e) => {
+                                        e.preventDefault();
+                                        setIsDraggingPhoto(true);
+                                      }}
+                                      onDragLeave={() => setIsDraggingPhoto(false)}
+                                      onDrop={(e) => {
+                                        e.preventDefault();
+                                        setIsDraggingPhoto(false);
+                                        const file = e.dataTransfer.files?.[0];
+                                        if (file) void uploadMaterialPhotoFile(file);
+                                      }}
+                                      className={`flex flex-col items-center justify-center rounded-2xl border-2 border-dashed p-5 text-center cursor-pointer transition-colors ${
+                                        isDraggingPhoto
+                                          ? 'border-[#10281E] bg-[#E5EFE8]/60'
+                                          : 'border-[#10281E]/25 bg-white hover:border-[#10281E]/50'
+                                      }`}
+                                    >
+                                      <MatIcon className="!w-7 !h-7 !text-[26px] text-[#8C5828] mb-1.5">
+                                        cloud_upload
+                                      </MatIcon>
+                                      <span className="text-xs font-semibold text-[#10281E]">
+                                        {uploadingPhoto
+                                          ? 'Optimizing & uploading photo...'
+                                          : 'Drag a photo here or click to browse'}
+                                      </span>
+                                      <span className="text-[11px] text-[#485E50] mt-0.5">
+                                        JPG, PNG, or WebP · Compressed automatically
+                                      </span>
+                                      <input
+                                        type="file"
+                                        accept="image/jpeg,image/png,image/webp"
+                                        onChange={onMaterialPhotoFileSelected}
+                                        className="sr-only"
+                                      />
+                                    </label>
+                                  )}
+                                </div>
+                              )}
+                            </div>
+
+                            <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                              <div>
+                                <label className="block text-xs font-semibold text-[#485E50] mb-1">
+                                  Top Photo Badge
+                                </label>
+                                <input
+                                  type="text"
+                                  value={matHighlightBadge}
+                                  onChange={(e) => setMatHighlightBadge(e.target.value)}
+                                  placeholder="e.g. Sun-Dried & Graded"
+                                  className="w-full px-3 py-2 rounded-xl bg-[#F9F6F0] border border-[#10281E]/15 text-xs text-[#1C2A21]"
+                                />
+                              </div>
+                              <div>
+                                <label className="block text-xs font-semibold text-[#485E50] mb-1">
+                                  Image Alt Description
+                                </label>
+                                <input
+                                  type="text"
+                                  value={matImageAlt}
+                                  onChange={(e) => setMatImageAlt(e.target.value)}
+                                  placeholder="Accessible photo description"
+                                  className="w-full px-3 py-2 rounded-xl bg-[#F9F6F0] border border-[#10281E]/15 text-xs text-[#1C2A21]"
+                                />
+                              </div>
+                            </div>
                           </div>
-                          <div>
-                            <label className="block text-xs font-semibold text-[#485E50] mb-1">
-                              Image Alt Description
-                            </label>
-                            <input
-                              type="text"
-                              value={matImageAlt}
-                              onChange={(e) => setMatImageAlt(e.target.value)}
-                              placeholder="Accessible photo description"
-                              className="w-full px-3 py-2 rounded-xl bg-[#F9F6F0] border border-[#10281E]/15 text-xs text-[#1C2A21]"
-                            />
+
+                          {/* Right Column: Product Copy, Characteristics & Stock Details */}
+                          <div className="lg:col-span-7 space-y-4">
+                            <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
+                              <div>
+                                <label className="block text-xs font-semibold text-[#10281E] mb-1">
+                                  Material Name *
+                                </label>
+                                <input
+                                  type="text"
+                                  value={matName}
+                                  onChange={(e) => setMatName(e.target.value)}
+                                  placeholder="e.g. Raw Coconut Husks"
+                                  className="w-full px-3.5 py-2.5 rounded-xl bg-[#F9F6F0] border border-[#10281E]/15 text-xs sm:text-sm font-semibold text-[#10281E]"
+                                />
+                              </div>
+
+                              <div>
+                                <label className="block text-xs font-semibold text-[#10281E] mb-1">
+                                  Subtitle / Category Label *
+                                </label>
+                                <input
+                                  type="text"
+                                  value={matCategory}
+                                  onChange={(e) => setMatCategory(e.target.value)}
+                                  placeholder="e.g. Raw Coconut Material"
+                                  className="w-full px-3.5 py-2.5 rounded-xl bg-[#F9F6F0] border border-[#10281E]/15 text-xs sm:text-sm text-[#1C2A21]"
+                                />
+                              </div>
+                            </div>
+
+                            <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
+                              <div>
+                                <label className="block text-xs font-semibold text-[#10281E] mb-1">
+                                  Catalog Filter Tab *
+                                </label>
+                                <select
+                                  value={matFilterCategory}
+                                  onChange={(e) =>
+                                    setMatFilterCategory(
+                                      e.target.value as Exclude<MaterialFilterCategory, 'All'>
+                                    )
+                                  }
+                                  className="w-full px-3.5 py-2.5 rounded-xl bg-[#F9F6F0] border border-[#10281E]/15 text-xs sm:text-sm font-semibold text-[#10281E]"
+                                >
+                                  {MATERIAL_FILTER_CATEGORY_OPTIONS.map((cat) => (
+                                    <option key={cat} value={cat}>
+                                      {cat}
+                                    </option>
+                                  ))}
+                                </select>
+                              </div>
+
+                              <div>
+                                <label className="block text-xs font-semibold text-[#10281E] mb-1">
+                                  Live Stock Status *
+                                </label>
+                                <select
+                                  value={matAvailabilityStatus}
+                                  onChange={(e) =>
+                                    setMatAvailabilityStatus(
+                                      e.target.value as MaterialStockStatus
+                                    )
+                                  }
+                                  className="w-full px-3.5 py-2.5 rounded-xl bg-[#F9F6F0] border border-[#10281E]/15 text-xs sm:text-sm font-semibold text-[#10281E]"
+                                >
+                                  {MATERIAL_STOCK_OPTIONS.map((opt) => (
+                                    <option key={opt.value} value={opt.value}>
+                                      {opt.label}
+                                    </option>
+                                  ))}
+                                </select>
+                              </div>
+                            </div>
+
+                            <div>
+                              <label className="block text-xs font-semibold text-[#10281E] mb-1">
+                                Short Card Summary / Tagline *
+                              </label>
+                              <input
+                                type="text"
+                                value={matShortTagline}
+                                onChange={(e) => setMatShortTagline(e.target.value)}
+                                placeholder="1-sentence summary of this coconut material..."
+                                className="w-full px-3.5 py-2.5 rounded-xl bg-[#F9F6F0] border border-[#10281E]/15 text-xs sm:text-sm text-[#1C2A21]"
+                              />
+                            </div>
+
+                            <div>
+                              <label className="block text-xs font-semibold text-[#10281E] mb-1">
+                                Full Material Description * (Shown on Products Page)
+                              </label>
+                              <textarea
+                                rows={3}
+                                value={matDescription}
+                                onChange={(e) => setMatDescription(e.target.value)}
+                                placeholder="Detailed overview of sourcing, grading, moisture, and buyer suitability..."
+                                className="w-full px-3.5 py-2.5 rounded-xl bg-[#F9F6F0] border border-[#10281E]/15 text-xs sm:text-sm text-[#1C2A21]"
+                              />
+                            </div>
+
+                            <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
+                              <div>
+                                <label className="block text-xs font-semibold text-[#10281E] mb-1">
+                                  Key Characteristics (One per line)
+                                </label>
+                                <textarea
+                                  rows={3}
+                                  value={matKeyCharacteristicsText}
+                                  onChange={(e) =>
+                                    setMatKeyCharacteristicsText(e.target.value)
+                                  }
+                                  placeholder="Matured brown husks&#10;Sun-dried and screened..."
+                                  className="w-full px-3 py-2 rounded-xl bg-[#F9F6F0] border border-[#10281E]/15 text-xs text-[#1C2A21]"
+                                />
+                              </div>
+
+                              <div>
+                                <label className="block text-xs font-semibold text-[#10281E] mb-1">
+                                  Common Applications (One per line)
+                                </label>
+                                <textarea
+                                  rows={3}
+                                  value={matCommonApplicationsText}
+                                  onChange={(e) =>
+                                    setMatCommonApplicationsText(e.target.value)
+                                  }
+                                  placeholder="Processing units&#10;Horticultural substrate..."
+                                  className="w-full px-3 py-2 rounded-xl bg-[#F9F6F0] border border-[#10281E]/15 text-xs text-[#1C2A21]"
+                                />
+                              </div>
+                            </div>
+
+                            <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
+                              <div>
+                                <label className="block text-xs font-semibold text-[#10281E] mb-1">
+                                  Packing &amp; Supply Format *
+                                </label>
+                                <input
+                                  type="text"
+                                  value={matSupplyFormat}
+                                  onChange={(e) => setMatSupplyFormat(e.target.value)}
+                                  className="w-full px-3.5 py-2 rounded-xl bg-[#F9F6F0] border border-[#10281E]/15 text-xs text-[#1C2A21]"
+                                />
+                              </div>
+
+                              <div>
+                                <label className="block text-xs font-semibold text-[#10281E] mb-1">
+                                  Order Volume / MOQ *
+                                </label>
+                                <input
+                                  type="text"
+                                  value={matMoq}
+                                  onChange={(e) => setMatMoq(e.target.value)}
+                                  className="w-full px-3.5 py-2 rounded-xl bg-[#F9F6F0] border border-[#10281E]/15 text-xs text-[#1C2A21]"
+                                />
+                              </div>
+                            </div>
+
+                            <div>
+                              <label className="block text-xs font-semibold text-[#10281E] mb-1">
+                                Yard Dispatch / Lead-Time Note
+                              </label>
+                              <input
+                                type="text"
+                                value={matLeadTimeNote}
+                                onChange={(e) => setMatLeadTimeNote(e.target.value)}
+                                placeholder="Optional live yard note displayed on product card..."
+                                className="w-full px-3.5 py-2 rounded-xl bg-[#F9F6F0] border border-[#10281E]/15 text-xs text-[#1C2A21]"
+                              />
+                            </div>
                           </div>
                         </div>
                       </div>
 
-                      {/* Right Column: Product Copy, Characteristics & Stock Details */}
-                      <div className="lg:col-span-7 space-y-4">
-                        <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
-                          <div>
-                            <label className="block text-xs font-semibold text-[#10281E] mb-1">
-                              Material Name *
-                            </label>
-                            <input
-                              type="text"
-                              value={matName}
-                              onChange={(e) => setMatName(e.target.value)}
-                              placeholder="e.g. Raw Coconut Husks"
-                              className="w-full px-3.5 py-2.5 rounded-xl bg-[#F9F6F0] border border-[#10281E]/15 text-xs sm:text-sm font-semibold text-[#10281E]"
-                            />
-                          </div>
-
-                          <div>
-                            <label className="block text-xs font-semibold text-[#10281E] mb-1">
-                              Subtitle / Category Label *
-                            </label>
-                            <input
-                              type="text"
-                              value={matCategory}
-                              onChange={(e) => setMatCategory(e.target.value)}
-                              placeholder="e.g. Raw Coconut Material"
-                              className="w-full px-3.5 py-2.5 rounded-xl bg-[#F9F6F0] border border-[#10281E]/15 text-xs sm:text-sm text-[#1C2A21]"
-                            />
-                          </div>
-                        </div>
-
-                        <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
-                          <div>
-                            <label className="block text-xs font-semibold text-[#10281E] mb-1">
-                              Catalog Filter Tab *
-                            </label>
-                            <select
-                              value={matFilterCategory}
-                              onChange={(e) =>
-                                setMatFilterCategory(
-                                  e.target.value as Exclude<MaterialFilterCategory, 'All'>
-                                )
-                              }
-                              className="w-full px-3.5 py-2.5 rounded-xl bg-[#F9F6F0] border border-[#10281E]/15 text-xs sm:text-sm font-semibold text-[#10281E]"
-                            >
-                              {MATERIAL_FILTER_CATEGORY_OPTIONS.map((cat) => (
-                                <option key={cat} value={cat}>
-                                  {cat}
-                                </option>
-                              ))}
-                            </select>
-                          </div>
-
-                          <div>
-                            <label className="block text-xs font-semibold text-[#10281E] mb-1">
-                              Live Stock Status *
-                            </label>
-                            <select
-                              value={matAvailabilityStatus}
-                              onChange={(e) =>
-                                setMatAvailabilityStatus(
-                                  e.target.value as MaterialStockStatus
-                                )
-                              }
-                              className="w-full px-3.5 py-2.5 rounded-xl bg-[#F9F6F0] border border-[#10281E]/15 text-xs sm:text-sm font-semibold text-[#10281E]"
-                            >
-                              {MATERIAL_STOCK_OPTIONS.map((opt) => (
-                                <option key={opt.value} value={opt.value}>
-                                  {opt.label}
-                                </option>
-                              ))}
-                            </select>
-                          </div>
-                        </div>
-
-                        <div>
-                          <label className="block text-xs font-semibold text-[#10281E] mb-1">
-                            Short Card Summary / Tagline * (Shown on Home Page cards)
-                          </label>
+                      {/* Sticky Modal Footer */}
+                      <div className="px-6 py-4 sm:px-8 bg-[#F9F6F0] border-t border-[#10281E]/10 flex flex-wrap items-center justify-between gap-4 shrink-0">
+                        <label className="inline-flex items-center gap-2 text-xs font-semibold text-[#10281E] cursor-pointer">
                           <input
-                            type="text"
-                            value={matShortTagline}
-                            onChange={(e) => setMatShortTagline(e.target.value)}
-                            placeholder="1-sentence summary of this coconut material..."
-                            className="w-full px-3.5 py-2.5 rounded-xl bg-[#F9F6F0] border border-[#10281E]/15 text-xs sm:text-sm text-[#1C2A21]"
+                            type="checkbox"
+                            checked={matPublished}
+                            onChange={(e) => setMatPublished(e.target.checked)}
+                            className="rounded border-[#10281E]/30 text-[#10281E] focus:ring-[#10281E]"
                           />
-                        </div>
+                          <span>Visible on public catalog</span>
+                        </label>
 
-                        <div>
-                          <label className="block text-xs font-semibold text-[#10281E] mb-1">
-                            Full Material Description * (Shown on Products Page)
-                          </label>
-                          <textarea
-                            rows={3}
-                            value={matDescription}
-                            onChange={(e) => setMatDescription(e.target.value)}
-                            placeholder="Detailed overview of sourcing, grading, moisture, and buyer suitability..."
-                            className="w-full px-3.5 py-2.5 rounded-xl bg-[#F9F6F0] border border-[#10281E]/15 text-xs sm:text-sm text-[#1C2A21]"
-                          />
-                        </div>
-
-                        <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
-                          <div>
-                            <label className="block text-xs font-semibold text-[#10281E] mb-1">
-                              Key Characteristics (One bullet per line)
-                            </label>
-                            <textarea
-                              rows={4}
-                              value={matKeyCharacteristicsText}
-                              onChange={(e) =>
-                                setMatKeyCharacteristicsText(e.target.value)
-                              }
-                              placeholder="Matured brown husks&#10;Sun-dried and screened..."
-                              className="w-full px-3 py-2 rounded-xl bg-[#F9F6F0] border border-[#10281E]/15 text-xs text-[#1C2A21]"
-                            />
-                          </div>
-
-                          <div>
-                            <label className="block text-xs font-semibold text-[#10281E] mb-1">
-                              Common Applications (One bullet per line)
-                            </label>
-                            <textarea
-                              rows={4}
-                              value={matCommonApplicationsText}
-                              onChange={(e) =>
-                                setMatCommonApplicationsText(e.target.value)
-                              }
-                              placeholder="Processing units&#10;Horticultural substrate..."
-                              className="w-full px-3 py-2 rounded-xl bg-[#F9F6F0] border border-[#10281E]/15 text-xs text-[#1C2A21]"
-                            />
-                          </div>
-                        </div>
-
-                        <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
-                          <div>
-                            <label className="block text-xs font-semibold text-[#10281E] mb-1">
-                              Packing &amp; Supply Format *
-                            </label>
-                            <input
-                              type="text"
-                              value={matSupplyFormat}
-                              onChange={(e) => setMatSupplyFormat(e.target.value)}
-                              className="w-full px-3.5 py-2 rounded-xl bg-[#F9F6F0] border border-[#10281E]/15 text-xs text-[#1C2A21]"
-                            />
-                          </div>
-
-                          <div>
-                            <label className="block text-xs font-semibold text-[#10281E] mb-1">
-                              Order Volume / MOQ *
-                            </label>
-                            <input
-                              type="text"
-                              value={matMoq}
-                              onChange={(e) => setMatMoq(e.target.value)}
-                              className="w-full px-3.5 py-2 rounded-xl bg-[#F9F6F0] border border-[#10281E]/15 text-xs text-[#1C2A21]"
-                            />
-                          </div>
-                        </div>
-
-                        <div>
-                          <label className="block text-xs font-semibold text-[#10281E] mb-1">
-                            Yard Dispatch / Lead-Time Note
-                          </label>
-                          <input
-                            type="text"
-                            value={matLeadTimeNote}
-                            onChange={(e) => setMatLeadTimeNote(e.target.value)}
-                            placeholder="Optional live yard note displayed on product card..."
-                            className="w-full px-3.5 py-2 rounded-xl bg-[#F9F6F0] border border-[#10281E]/15 text-xs text-[#1C2A21]"
-                          />
-                        </div>
-
-                        <div className="pt-2 flex flex-wrap items-center justify-between gap-4 border-t border-[#10281E]/10">
-                          <label className="inline-flex items-center gap-2 text-xs font-semibold text-[#10281E] cursor-pointer">
-                            <input
-                              type="checkbox"
-                              checked={matPublished}
-                              onChange={(e) => setMatPublished(e.target.checked)}
-                              className="rounded border-[#10281E]/30 text-[#10281E] focus:ring-[#10281E]"
-                            />
-                            <span>Visible on public catalog &amp; home page</span>
-                          </label>
-
-                          <div className="flex items-center gap-2.5">
-                            <button
-                              type="button"
-                              onClick={closeMaterialEditor}
-                              className="px-4 py-2.5 rounded-xl border border-[#10281E]/15 text-xs font-semibold text-[#485E50] hover:text-[#10281E]"
-                            >
-                              Cancel
-                            </button>
-                            <button
-                              type="button"
-                              onClick={saveMaterial}
-                              disabled={savingMaterialSlug !== '' || uploadingPhoto}
-                              className="inline-flex items-center gap-2 px-6 py-2.5 rounded-xl bg-[#10281E] hover:bg-[#193B2D] text-[#F9F6F0] text-xs font-semibold transition-colors shadow-sm"
-                            >
-                              <MatIcon className="!w-4 !h-4 !text-[16px]">save</MatIcon>
-                              <span>
-                                {savingMaterialSlug
-                                  ? 'Publishing to Site...'
-                                  : 'Save & Publish Material'}
-                              </span>
-                            </button>
-                          </div>
+                        <div className="flex items-center gap-2.5">
+                          <button
+                            type="button"
+                            onClick={closeMaterialEditor}
+                            className="px-4 py-2.5 rounded-xl bg-white border border-[#10281E]/15 text-xs font-semibold text-[#485E50] hover:text-[#10281E]"
+                          >
+                            Cancel
+                          </button>
+                          <button
+                            type="button"
+                            onClick={saveMaterial}
+                            disabled={savingMaterialSlug !== '' || uploadingPhoto}
+                            className="inline-flex items-center gap-2 px-6 py-2.5 rounded-xl bg-[#10281E] hover:bg-[#193B2D] disabled:opacity-60 text-[#F9F6F0] text-xs font-semibold transition-colors shadow-sm"
+                          >
+                            <MatIcon className="!w-4 !h-4 !text-[16px]">save</MatIcon>
+                            <span>
+                              {savingMaterialSlug
+                                ? 'Publishing to Site...'
+                                : 'Save & Publish Material'}
+                            </span>
+                          </button>
                         </div>
                       </div>
                     </div>
@@ -1788,14 +2098,25 @@ export const AdminPage: React.FC = () => {
                       className="rounded-3xl bg-white border border-[#10281E]/12 overflow-hidden warm-card-shadow flex flex-col justify-between"
                     >
                       <div>
-                        {/* Card Top Photo Banner */}
-                        <div className="relative h-48 bg-[#10281E] overflow-hidden">
+                        {/* Card Top Photo Banner (Clickable to Edit) */}
+                        <div className="group relative h-48 bg-[#10281E] overflow-hidden">
                           <img
                             src={mat.image}
                             alt={mat.imageAlt || mat.name}
-                            className="w-full h-full object-cover"
+                            className="w-full h-full object-cover transition-transform duration-300 group-hover:scale-[1.03]"
                           />
                           <div className="absolute inset-0 bg-gradient-to-t from-[#0D2118]/85 via-[#0D2118]/25 to-transparent" />
+
+                          <button
+                            type="button"
+                            onClick={() => openMaterialEditor(mat)}
+                            className="absolute top-3.5 right-3.5 inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-white/95 hover:bg-white text-[#10281E] text-[11px] font-semibold shadow-sm transition-all"
+                          >
+                            <MatIcon className="!w-3.5 !h-3.5 !text-[14px]">
+                              photo_camera
+                            </MatIcon>
+                            <span>Change Photo</span>
+                          </button>
 
                           <div className="absolute top-3.5 left-3.5 flex flex-wrap items-center gap-2">
                             <span className="px-3 py-1 rounded-full bg-[#10281E]/90 text-[#F9F6F0] text-[11px] font-semibold border border-[#D49A45]/40">
@@ -1928,280 +2249,501 @@ export const AdminPage: React.FC = () => {
             {/* ============================================================== */}
             {activeSection === 'images' && (
               <div className="space-y-6">
-                <div className="rounded-2xl bg-white border border-[#10281E]/10 p-5 sm:p-6 warm-card-shadow flex flex-col lg:flex-row lg:items-center justify-between gap-4">
-                  <div className="space-y-1.5">
-                    <div className="flex flex-wrap items-center gap-2">
-                      <h2 className="text-xl font-display font-semibold text-[#10281E]">
-                        Website Section Photos, Hero Slides &amp; Copy Manager
-                      </h2>
-                      {firebase.r2Status.configured ? (
-                        <span className="inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-full bg-[#E5EFE8] text-[#10281E] border border-[#1E8E5A]/30 text-[11px] font-semibold">
-                          <span className="w-1.5 h-1.5 rounded-full bg-[#1E8E5A]" />
-                          Cloudflare R2 Connected ({firebase.r2Status.bucketName})
+                <div className="rounded-2xl bg-white border border-[#10281E]/10 p-5 sm:p-6 warm-card-shadow space-y-5">
+                  <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-4">
+                    <div className="space-y-1.5">
+                      <div className="flex flex-wrap items-center gap-2">
+                        <h2 className="text-xl font-display font-semibold text-[#10281E]">
+                          Website Section Photos &amp; Copy Manager
+                        </h2>
+                        <span className="px-2.5 py-0.5 rounded-full bg-[#EFE8DC] text-[#10281E] text-[11px] font-semibold">
+                          {customizedSlotCount} / {SITE_IMAGE_SLOTS.length} Customized
                         </span>
-                      ) : (
-                        <span className="inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-full bg-[#D49A45]/18 text-[#8C5828] border border-[#D49A45]/40 text-[11px] font-semibold">
-                          <MatIcon className="!w-3.5 !h-3.5 !text-[13px]">
-                            cloud_off
-                          </MatIcon>
-                          R2 Credentials Pending in Environment
-                        </span>
-                      )}
+                        {firebase.r2Status.configured ? (
+                          <span className="inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-full bg-[#E5EFE8] text-[#10281E] border border-[#1E8E5A]/30 text-[11px] font-semibold">
+                            <span className="w-1.5 h-1.5 rounded-full bg-[#1E8E5A]" />
+                            R2 Storage Ready
+                          </span>
+                        ) : (
+                          <span className="inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-full bg-[#D49A45]/18 text-[#8C5828] border border-[#D49A45]/40 text-[11px] font-semibold">
+                            <MatIcon className="!w-3.5 !h-3.5 !text-[13px]">
+                              photo_library
+                            </MatIcon>
+                            Yard Library &amp; HTTPS URLs Active
+                          </span>
+                        )}
+                      </div>
+                      <p className="text-xs sm:text-sm text-[#485E50]">
+                        Click any photo card below to change its photograph, alt description, or section text. Changes publish directly to the live site.
+                      </p>
                     </div>
-                    <p className="text-xs sm:text-sm text-[#485E50]">
-                      Update any photograph, headline, quote, or description across the
-                      Home page, Products banner, About Us page, and Sourcing &amp;
-                      Process stages. All uploaded photos are stored in Cloudflare R2.
-                    </p>
+
+                    {/* Search Section Photos */}
+                    <div className="relative w-full lg:w-72 shrink-0">
+                      <MatIcon className="!w-4 !h-4 !text-[16px] text-[#485E50] absolute left-3 top-1/2 -translate-y-1/2">
+                        search
+                      </MatIcon>
+                      <input
+                        type="search"
+                        value={imageSearchQuery}
+                        onChange={(e) => setImageSearchQuery(e.target.value)}
+                        placeholder="Find photo (e.g. Core Range, Why Choose)..."
+                        className="w-full pl-9 pr-3 py-2.5 rounded-xl bg-[#F9F6F0] border border-[#10281E]/15 text-xs text-[#1C2A21] focus:outline-none focus:ring-2 focus:ring-[#10281E]"
+                      />
+                    </div>
                   </div>
 
-                  {/* Page Filter Pills */}
-                  <div className="flex flex-wrap items-center gap-1.5">
+                  {/* Page Filter Pills with Counts */}
+                  <div className="flex flex-wrap items-center gap-2 pt-3 border-t border-[#10281E]/8">
                     {SITE_IMAGE_PAGE_TABS.map((pageTab) => (
                       <button
                         key={pageTab}
                         type="button"
                         onClick={() => setImagePageFilter(pageTab)}
-                        className={`px-3.5 py-1.5 rounded-xl text-xs font-semibold transition-colors ${
+                        className={`inline-flex items-center gap-1.5 px-3.5 py-1.5 rounded-xl text-xs font-semibold transition-colors ${
                           imagePageFilter === pageTab
-                            ? 'bg-[#10281E] text-[#F9F6F0]'
+                            ? 'bg-[#10281E] text-[#F9F6F0] shadow-xs'
                             : 'bg-[#F4EFE6] text-[#485E50] hover:text-[#10281E]'
                         }`}
                       >
-                        {pageTab}
+                        <span>{pageTab === 'All' ? 'All Pages' : `${pageTab} Page`}</span>
+                        <span
+                          className={`px-1.5 py-0.5 rounded-full text-[10px] ${
+                            imagePageFilter === pageTab
+                              ? 'bg-white/15 text-white'
+                              : 'bg-black/8 text-[#485E50]'
+                          }`}
+                        >
+                          {imagePageCounts[pageTab]}
+                        </span>
                       </button>
                     ))}
                   </div>
                 </div>
 
-                {imageSlotError && (
-                  <div className="rounded-xl bg-red-50 border border-red-200 p-4 text-xs text-red-800">
-                    {imageSlotError}
+                {imageSlotError && !editingImageSlot && (
+                  <div className="rounded-2xl bg-red-50 border border-red-200 p-4 text-xs text-red-800 flex items-center gap-2.5">
+                    <MatIcon className="!w-4 !h-4 !text-[18px] shrink-0">error_outline</MatIcon>
+                    <span>{imageSlotError}</span>
                   </div>
                 )}
 
-                {/* ACTIVE SLOT EDITOR DRAWER */}
+                {/* ACTIVE SLOT EDITOR MODAL */}
                 {editingImageSlot && (
-                  <div className="rounded-3xl bg-white border-2 border-[#10281E] p-6 sm:p-8 warm-card-shadow space-y-6">
-                    <div className="flex items-center justify-between gap-4 border-b border-[#10281E]/10 pb-4">
-                      <div>
-                        <span className="text-xs font-semibold uppercase tracking-[0.16em] text-[#8C5828]">
-                          {editingImageSlot.page} Page · {editingImageSlot.section}
-                        </span>
-                        <h3 className="text-xl sm:text-2xl font-display font-semibold text-[#10281E] mt-0.5">
-                          {editingImageSlot.title}
-                        </h3>
+                  <div
+                    role="dialog"
+                    aria-modal="true"
+                    aria-labelledby="slot-editor-title"
+                    onClick={closeImageSlotEditor}
+                    className="fixed inset-0 z-50 bg-[#0D2118]/75 backdrop-blur-sm flex items-center justify-center p-3 sm:p-6 overflow-y-auto"
+                  >
+                    <div
+                      onClick={(e) => e.stopPropagation()}
+                      className="w-full max-w-5xl rounded-3xl bg-white border border-[#10281E]/15 shadow-2xl overflow-hidden flex flex-col max-h-[92vh]"
+                    >
+                      {/* Sticky Modal Header */}
+                      <div className="px-6 py-4 sm:px-8 sm:py-5 bg-[#F9F6F0] border-b border-[#10281E]/10 flex items-center justify-between gap-4 shrink-0">
+                        <div>
+                          <span className="text-[11px] font-bold uppercase tracking-[0.16em] text-[#8C5828]">
+                            {editingImageSlot.page} Page · {editingImageSlot.section}
+                          </span>
+                          <h3
+                            id="slot-editor-title"
+                            className="text-lg sm:text-2xl font-display font-semibold text-[#10281E] mt-0.5"
+                          >
+                            {editingImageSlot.title}
+                          </h3>
+                        </div>
+
+                        <button
+                          type="button"
+                          onClick={closeImageSlotEditor}
+                          className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl bg-white border border-[#10281E]/15 text-xs font-semibold text-[#485E50] hover:text-[#10281E] transition-colors"
+                        >
+                          <MatIcon className="!w-4 !h-4 !text-[16px]">close</MatIcon>
+                          <span>Close</span>
+                        </button>
                       </div>
 
-                      <button
-                        type="button"
-                        onClick={closeImageSlotEditor}
-                        className="inline-flex items-center gap-1 px-3 py-1.5 rounded-xl border border-[#10281E]/15 text-xs font-semibold text-[#485E50] hover:text-[#10281E]"
-                      >
-                        <MatIcon className="!w-4 !h-4 !text-[16px]">close</MatIcon>
-                        <span>Close</span>
-                      </button>
-                    </div>
+                      {/* Scrollable Modal Body */}
+                      <div className="p-6 sm:p-8 overflow-y-auto space-y-6">
+                        {imageSlotError && (
+                          <div className="rounded-xl bg-red-50 border border-red-200 p-3.5 text-xs text-red-800 flex items-start gap-2.5">
+                            <MatIcon className="!w-4 !h-4 !text-[18px] shrink-0 mt-0.5">
+                              error_outline
+                            </MatIcon>
+                            <span>{imageSlotError}</span>
+                          </div>
+                        )}
 
-                    <div className="grid grid-cols-1 lg:grid-cols-12 gap-8 items-start">
-                      {/* Left Preview */}
-                      <div className="lg:col-span-6 space-y-3">
-                        <div className="flex items-center justify-between text-xs">
-                          <span className="font-semibold text-[#10281E]">
-                            Live Section Preview
-                          </span>
-                          <span className="text-[#485E50]">
-                            Recommended: {editingImageSlot.recommendedRatio}
-                          </span>
-                        </div>
-                        <div className="relative aspect-[16/10] rounded-2xl overflow-hidden bg-[#10281E] border border-[#10281E]/15 flex items-center justify-center">
-                          {slotImageUrl ? (
-                            <>
-                              <img
-                                src={slotImageUrl}
-                                alt={slotImageAlt || editingImageSlot.title}
-                                className="w-full h-full object-cover"
-                              />
-                              <div className="absolute inset-0 bg-gradient-to-t from-[#0D2118]/75 via-transparent to-transparent" />
-                            </>
-                          ) : (
-                            <div className="text-center p-6 space-y-2 text-[#EFE8DC]/75">
-                              <MatIcon className="!w-8 !h-8 !text-[28px] text-[#D49A45] mx-auto">
-                                format_quote
-                              </MatIcon>
-                              <p className="text-xs font-medium">
-                                Text-Only Section (Optional Photo Not Set)
+                        <div className="grid grid-cols-1 lg:grid-cols-12 gap-8 items-start">
+                          {/* Left Preview & Location Context */}
+                          <div className="lg:col-span-6 space-y-3.5">
+                            <div className="flex items-center justify-between text-xs">
+                              <span className="font-semibold text-[#10281E]">
+                                Live Section Preview
+                              </span>
+                              <span className="text-[#485E50]">
+                                {editingImageSlot.recommendedRatio}
+                              </span>
+                            </div>
+
+                            <div className="relative aspect-[16/10] rounded-2xl overflow-hidden bg-[#10281E] border border-[#10281E]/15 flex items-center justify-center">
+                              {slotImageUrl && !slotImageBroken ? (
+                                <>
+                                  <img
+                                    src={slotImageUrl}
+                                    alt={slotImageAlt || editingImageSlot.title}
+                                    onError={() => setSlotImageBroken(true)}
+                                    className="w-full h-full object-cover"
+                                  />
+                                  <div className="pointer-events-none absolute inset-0 bg-gradient-to-t from-[#0D2118]/75 via-transparent to-transparent" />
+                                </>
+                              ) : (
+                                <div className="text-center p-6 space-y-2 text-[#EFE8DC]/80">
+                                  <MatIcon className="!w-8 !h-8 !text-[28px] text-[#D49A45] mx-auto">
+                                    {slotImageBroken ? 'broken_image' : 'format_quote'}
+                                  </MatIcon>
+                                  <p className="text-xs font-medium">
+                                    {slotImageBroken
+                                      ? 'Preview could not load from that URL'
+                                      : 'Optional Photo Not Set'}
+                                  </p>
+                                </div>
+                              )}
+                              <div className="absolute bottom-3 left-3.5 right-3.5 flex items-center justify-between gap-2 text-xs text-white">
+                                <span className="truncate font-medium">
+                                  {slotImageAlt || editingImageSlot.title}
+                                </span>
+                                <span className="px-2 py-0.5 rounded bg-[#D49A45] text-[#0D2118] text-[10px] font-bold uppercase shrink-0">
+                                  {editingImageSlot.page}
+                                </span>
+                              </div>
+                            </div>
+
+                            <div className="rounded-2xl bg-[#F9F6F0] border border-[#10281E]/10 p-4 space-y-1">
+                              <span className="text-[11px] font-bold uppercase tracking-wider text-[#8C5828] block">
+                                Where This Appears
+                              </span>
+                              <p className="text-xs text-[#1C2A21] leading-relaxed">
+                                {editingImageSlot.description}
                               </p>
                             </div>
-                          )}
-                          <div className="absolute bottom-3 left-3.5 right-3.5 flex items-center justify-between text-xs text-white">
-                            <span className="truncate font-medium">
-                              {slotImageAlt || editingImageSlot.title}
-                            </span>
-                            <span className="px-2 py-0.5 rounded bg-[#D49A45] text-[#0D2118] text-[10px] font-bold uppercase">
-                              {editingImageSlot.page}
-                            </span>
                           </div>
-                        </div>
-                        <p className="text-xs text-[#485E50]">
-                          {editingImageSlot.description}
-                        </p>
-                      </div>
 
-                      {/* Right Controls */}
-                      <div className="lg:col-span-6 space-y-4">
-                        {/* Upload from device */}
-                        <div className="rounded-2xl bg-[#F9F6F0] border border-[#10281E]/12 p-4 space-y-2.5">
-                          <div className="flex items-center justify-between">
-                            <span className="text-xs font-semibold text-[#10281E]">
-                              1. Upload New Photo from Device
-                            </span>
-                            {uploadingPhoto && (
-                              <span className="text-[11px] font-semibold text-[#8C5828]">
-                                Optimizing image...
-                              </span>
-                            )}
-                          </div>
-                          <input
-                            type="file"
-                            accept="image/jpeg,image/png,image/webp"
-                            onChange={onSectionSlotFileSelected}
-                            className="block w-full text-xs text-[#485E50] file:mr-3 file:py-2 file:px-3.5 file:rounded-xl file:border-0 file:text-xs file:font-semibold file:bg-[#10281E] file:text-[#F9F6F0] hover:file:bg-[#193B2D] file:cursor-pointer"
-                          />
-                          <p className="text-[11px] text-[#485E50]">
-                            Automatically compressed and uploaded directly to Cloudflare R2
-                            object storage.
-                          </p>
-                        </div>
+                          {/* Right Controls: 3-Tab Image Picker + Alt + Structured Section Text */}
+                          <div className="lg:col-span-6 space-y-4">
+                            <div className="rounded-2xl bg-[#F9F6F0] border border-[#10281E]/12 p-4 space-y-3.5">
+                              <div className="flex items-center justify-between gap-2">
+                                <span className="text-xs font-semibold text-[#10281E]">
+                                  Choose New Photo
+                                </span>
+                                {editingImageSlot.allowEmptyImage && slotImageUrl && (
+                                  <button
+                                    type="button"
+                                    onClick={() => setSlotImageUrl('')}
+                                    className="text-[11px] font-semibold text-[#9E3B24] hover:underline"
+                                  >
+                                    Remove Photo
+                                  </button>
+                                )}
+                              </div>
 
-                        {/* Choose built-in preset */}
-                        <div className="space-y-2">
-                          <span className="block text-xs font-semibold text-[#10281E]">
-                            2. Or Select from Yard Photo Library
-                          </span>
-                          <div className="grid grid-cols-3 sm:grid-cols-6 gap-2">
-                            {SITE_ASSET_IMAGE_PRESETS.map((preset) => (
-                              <button
-                                key={preset.url}
-                                type="button"
-                                onClick={() => setSlotImageUrl(preset.url)}
-                                className={`relative aspect-[4/3] rounded-xl overflow-hidden border-2 transition-all ${
-                                  slotImageUrl === preset.url
-                                    ? 'border-[#D49A45] ring-2 ring-[#10281E]'
-                                    : 'border-transparent opacity-80 hover:opacity-100'
-                                }`}
-                                title={preset.label}
-                              >
-                                <img
-                                  src={preset.url}
-                                  alt={preset.label}
-                                  className="w-full h-full object-cover"
-                                />
-                              </button>
-                            ))}
-                          </div>
-                        </div>
-
-                        {/* Direct URL & Alt Text */}
-                        <div className="space-y-3">
-                          <div>
-                            <div className="flex items-center justify-between mb-1">
-                              <label className="block text-xs font-semibold text-[#10281E]">
-                                3. Or Paste Direct Image URL
-                              </label>
-                              {editingImageSlot.allowEmptyImage && slotImageUrl && (
+                              <div className="grid grid-cols-3 gap-1.5 p-1 rounded-xl bg-[#EFE8DC]">
                                 <button
                                   type="button"
-                                  onClick={() => setSlotImageUrl('')}
-                                  className="text-[11px] font-semibold text-[#9E3B24] hover:underline"
+                                  onClick={() => setSlotImageTab('library')}
+                                  className={`px-2 py-2 rounded-lg text-[11px] font-semibold transition-all ${
+                                    slotImageTab === 'library'
+                                      ? 'bg-[#10281E] text-[#F9F6F0] shadow-xs'
+                                      : 'text-[#485E50] hover:text-[#10281E]'
+                                  }`}
                                 >
-                                  Remove Optional Photo
+                                  Yard Library
                                 </button>
+                                <button
+                                  type="button"
+                                  onClick={() => setSlotImageTab('url')}
+                                  className={`px-2 py-2 rounded-lg text-[11px] font-semibold transition-all ${
+                                    slotImageTab === 'url'
+                                      ? 'bg-[#10281E] text-[#F9F6F0] shadow-xs'
+                                      : 'text-[#485E50] hover:text-[#10281E]'
+                                  }`}
+                                >
+                                  Paste URL
+                                </button>
+                                <button
+                                  type="button"
+                                  onClick={() => setSlotImageTab('upload')}
+                                  className={`px-2 py-2 rounded-lg text-[11px] font-semibold transition-all ${
+                                    slotImageTab === 'upload'
+                                      ? 'bg-[#10281E] text-[#F9F6F0] shadow-xs'
+                                      : 'text-[#485E50] hover:text-[#10281E]'
+                                  }`}
+                                >
+                                  Upload File
+                                </button>
+                              </div>
+
+                              {slotImageTab === 'library' && (
+                                <div className="grid grid-cols-2 sm:grid-cols-3 gap-2">
+                                  {SITE_ASSET_IMAGE_PRESETS.map((preset) => {
+                                    const selected = slotImageUrl === preset.url;
+                                    return (
+                                      <button
+                                        key={preset.url}
+                                        type="button"
+                                        onClick={() => {
+                                          setSlotImageUrl(preset.url);
+                                          setSlotImageBroken(false);
+                                        }}
+                                        className={`text-left rounded-xl overflow-hidden border-2 bg-white transition-all ${
+                                          selected
+                                            ? 'border-[#D49A45] ring-2 ring-[#10281E]'
+                                            : 'border-transparent hover:border-[#10281E]/30'
+                                        }`}
+                                      >
+                                        <div className="relative aspect-[16/10] bg-[#10281E]">
+                                          <img
+                                            src={preset.url}
+                                            alt={preset.label}
+                                            className="w-full h-full object-cover"
+                                          />
+                                          {selected && (
+                                            <span className="absolute top-1.5 right-1.5 w-5 h-5 rounded-full bg-[#1E8E5A] text-white flex items-center justify-center shadow">
+                                              <MatIcon className="!w-3.5 !h-3.5 !text-[13px]">
+                                                check
+                                              </MatIcon>
+                                            </span>
+                                          )}
+                                        </div>
+                                        <span className="block px-2 py-1.5 text-[10px] font-semibold text-[#1C2A21] truncate">
+                                          {preset.label}
+                                        </span>
+                                      </button>
+                                    );
+                                  })}
+                                </div>
+                              )}
+
+                              {slotImageTab === 'url' && (
+                                <div className="space-y-2">
+                                  <label className="block text-xs font-semibold text-[#10281E]">
+                                    Direct Image URL (HTTPS)
+                                  </label>
+                                  <input
+                                    type="url"
+                                    value={slotImageUrl}
+                                    onChange={(e) => {
+                                      setSlotImageUrl(e.target.value);
+                                      setSlotImageBroken(false);
+                                    }}
+                                    placeholder="https://example.com/your-photo.jpg"
+                                    className="w-full px-3.5 py-2.5 rounded-xl bg-white border border-[#10281E]/15 text-xs text-[#1C2A21]"
+                                  />
+                                  <p className="text-[11px] text-[#485E50]">
+                                    Paste any public <code className="font-mono">https://</code> image link or built-in <code className="font-mono">/assets/images/...</code> path.
+                                  </p>
+                                </div>
+                              )}
+
+                              {slotImageTab === 'upload' && (
+                                <div className="space-y-2.5">
+                                  {!firebase.r2Status.configured ? (
+                                    <div className="rounded-xl bg-[#D49A45]/15 border border-[#D49A45]/40 p-3.5 text-xs text-[#6E451D] space-y-1.5">
+                                      <p className="font-semibold flex items-center gap-1.5">
+                                        <MatIcon className="!w-4 !h-4 !text-[16px]">
+                                          info
+                                        </MatIcon>
+                                        <span>Cloudflare R2 Upload Not Connected</span>
+                                      </p>
+                                      <p className="text-[11px] leading-relaxed">
+                                        Direct file upload requires Cloudflare R2 keys on the server. Switch to{' '}
+                                        <button
+                                          type="button"
+                                          onClick={() => setSlotImageTab('library')}
+                                          className="underline font-semibold text-[#10281E]"
+                                        >
+                                          Yard Library
+                                        </button>{' '}
+                                        or{' '}
+                                        <button
+                                          type="button"
+                                          onClick={() => setSlotImageTab('url')}
+                                          className="underline font-semibold text-[#10281E]"
+                                        >
+                                          Paste URL
+                                        </button>{' '}
+                                        to update this photo right now.
+                                      </p>
+                                    </div>
+                                  ) : (
+                                    <label
+                                      onDragOver={(e) => {
+                                        e.preventDefault();
+                                        setIsDraggingPhoto(true);
+                                      }}
+                                      onDragLeave={() => setIsDraggingPhoto(false)}
+                                      onDrop={(e) => {
+                                        e.preventDefault();
+                                        setIsDraggingPhoto(false);
+                                        const file = e.dataTransfer.files?.[0];
+                                        if (file) void uploadSectionSlotFile(file);
+                                      }}
+                                      className={`flex flex-col items-center justify-center rounded-2xl border-2 border-dashed p-5 text-center cursor-pointer transition-colors ${
+                                        isDraggingPhoto
+                                          ? 'border-[#10281E] bg-[#E5EFE8]/60'
+                                          : 'border-[#10281E]/25 bg-white hover:border-[#10281E]/50'
+                                      }`}
+                                    >
+                                      <MatIcon className="!w-7 !h-7 !text-[26px] text-[#8C5828] mb-1.5">
+                                        cloud_upload
+                                      </MatIcon>
+                                      <span className="text-xs font-semibold text-[#10281E]">
+                                        {uploadingPhoto
+                                          ? 'Optimizing & uploading photo...'
+                                          : 'Drag a photo here or click to browse'}
+                                      </span>
+                                      <span className="text-[11px] text-[#485E50] mt-0.5">
+                                        JPG, PNG, or WebP · Compressed automatically
+                                      </span>
+                                      <input
+                                        type="file"
+                                        accept="image/jpeg,image/png,image/webp"
+                                        onChange={onSectionSlotFileSelected}
+                                        className="sr-only"
+                                      />
+                                    </label>
+                                  )}
+                                </div>
                               )}
                             </div>
-                            <input
-                              type="text"
-                              value={slotImageUrl}
-                              onChange={(e) => setSlotImageUrl(e.target.value)}
-                              placeholder={
-                                editingImageSlot.allowEmptyImage
-                                  ? 'Optional photo URL (leave blank for text-only quote)'
-                                  : '/assets/images/... or https://...'
-                              }
-                              className="w-full px-3.5 py-2 rounded-xl bg-[#F9F6F0] border border-[#10281E]/15 text-xs text-[#1C2A21]"
-                            />
-                          </div>
 
-                          <div>
-                            <label className="block text-xs font-semibold text-[#10281E] mb-1">
-                              Image Caption / Alt Text *
-                            </label>
-                            <input
-                              type="text"
-                              value={slotImageAlt}
-                              onChange={(e) => setSlotImageAlt(e.target.value)}
-                              placeholder="Describe this photo for visitors and search engines..."
-                              className="w-full px-3.5 py-2 rounded-xl bg-[#F9F6F0] border border-[#10281E]/15 text-xs text-[#1C2A21]"
-                            />
-                          </div>
-
-                          {editingImageSlot.defaultContentText && (
-                            <div className="pt-2 border-t border-[#10281E]/10 space-y-1.5">
-                              <label className="block text-xs font-semibold text-[#10281E]">
-                                4. {editingImageSlot.contentLabel || 'Section Text & Copy'}
+                            <div>
+                              <label className="block text-xs font-semibold text-[#10281E] mb-1">
+                                Image Caption / Alt Text *
                               </label>
-                              <textarea
-                                rows={3}
-                                value={slotContentText}
-                                onChange={(e) => setSlotContentText(e.target.value)}
-                                className="w-full px-3.5 py-2.5 rounded-xl bg-[#F9F6F0] border border-[#10281E]/15 text-xs text-[#1C2A21] leading-relaxed"
+                              <input
+                                type="text"
+                                value={slotImageAlt}
+                                onChange={(e) => setSlotImageAlt(e.target.value)}
+                                placeholder="Describe this photo for visitors and search engines..."
+                                className="w-full px-3.5 py-2.5 rounded-xl bg-[#F9F6F0] border border-[#10281E]/15 text-xs text-[#1C2A21]"
                               />
-                              {editingImageSlot.contentHint && (
-                                <p className="text-[11px] text-[#8C5828]">
-                                  {editingImageSlot.contentHint}
-                                </p>
-                              )}
                             </div>
-                          )}
-                        </div>
 
-                        <div className="pt-3 border-t border-[#10281E]/10 flex flex-wrap items-center justify-between gap-3">
+                            {editingImageSlot.defaultContentText && (() => {
+                              const fieldLabels = parseContentFieldMeta(editingImageSlot);
+                              const parts = slotContentText.split('|');
+
+                              if (fieldLabels.length > 0) {
+                                return (
+                                  <div className="pt-3 border-t border-[#10281E]/10 space-y-3">
+                                    <div className="flex items-center justify-between">
+                                      <span className="text-xs font-semibold text-[#10281E]">
+                                        Section Text &amp; Labels
+                                      </span>
+                                      {editingImageSlot.contentHint && (
+                                        <span className="text-[11px] text-[#8C5828]">
+                                          {editingImageSlot.contentHint}
+                                        </span>
+                                      )}
+                                    </div>
+                                    <div className="space-y-2.5">
+                                      {fieldLabels.map((fieldLabel, idx) => {
+                                        const value = parts[idx] ?? '';
+                                        const isLongField =
+                                          fieldLabel.toLowerCase().includes('description') ||
+                                          fieldLabel.toLowerCase().includes('bullet') ||
+                                          fieldLabel.toLowerCase().includes('paragraph') ||
+                                          value.length > 75;
+                                        return (
+                                          <div key={`${editingImageSlot.slotId}-part-${idx}`}>
+                                            <label className="block text-[11px] font-semibold text-[#485E50] mb-1">
+                                              {fieldLabel}
+                                            </label>
+                                            {isLongField ? (
+                                              <textarea
+                                                rows={2}
+                                                value={value}
+                                                onChange={(e) =>
+                                                  updateSlotContentPart(idx, e.target.value)
+                                                }
+                                                className="w-full px-3 py-2 rounded-xl bg-[#F9F6F0] border border-[#10281E]/15 text-xs text-[#1C2A21] leading-relaxed"
+                                              />
+                                            ) : (
+                                              <input
+                                                type="text"
+                                                value={value}
+                                                onChange={(e) =>
+                                                  updateSlotContentPart(idx, e.target.value)
+                                                }
+                                                className="w-full px-3 py-2 rounded-xl bg-[#F9F6F0] border border-[#10281E]/15 text-xs text-[#1C2A21]"
+                                              />
+                                            )}
+                                          </div>
+                                        );
+                                      })}
+                                    </div>
+                                  </div>
+                                );
+                              }
+
+                              return (
+                                <div className="pt-3 border-t border-[#10281E]/10 space-y-1.5">
+                                  <label className="block text-xs font-semibold text-[#10281E]">
+                                    {editingImageSlot.contentLabel || 'Section Text & Copy'}
+                                  </label>
+                                  <textarea
+                                    rows={3}
+                                    value={slotContentText}
+                                    onChange={(e) => setSlotContentText(e.target.value)}
+                                    className="w-full px-3.5 py-2.5 rounded-xl bg-[#F9F6F0] border border-[#10281E]/15 text-xs text-[#1C2A21] leading-relaxed"
+                                  />
+                                </div>
+                              );
+                            })()}
+                          </div>
+                        </div>
+                      </div>
+
+                      {/* Sticky Modal Footer */}
+                      <div className="px-6 py-4 sm:px-8 bg-[#F9F6F0] border-t border-[#10281E]/10 flex flex-wrap items-center justify-between gap-3 shrink-0">
+                        <button
+                          type="button"
+                          onClick={() => resetImageSlot(editingImageSlot)}
+                          disabled={savingImageSlotId !== ''}
+                          className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl bg-white border border-[#10281E]/15 text-xs font-semibold text-[#8C5828] hover:bg-[#8C5828]/10 transition-colors"
+                        >
+                          <MatIcon className="!w-4 !h-4 !text-[15px]">
+                            restart_alt
+                          </MatIcon>
+                          <span>Restore Default Photo</span>
+                        </button>
+
+                        <div className="flex items-center gap-2.5">
                           <button
                             type="button"
-                            onClick={() => resetImageSlot(editingImageSlot)}
-                            disabled={savingImageSlotId !== ''}
-                            className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl border border-[#10281E]/15 text-xs font-semibold text-[#8C5828] hover:bg-[#8C5828]/10 transition-colors"
+                            onClick={closeImageSlotEditor}
+                            className="px-4 py-2.5 rounded-xl bg-white border border-[#10281E]/15 text-xs font-semibold text-[#485E50] hover:text-[#10281E]"
                           >
-                            <MatIcon className="!w-4 !h-4 !text-[15px]">
-                              restart_alt
-                            </MatIcon>
-                            <span>Restore Default Photo</span>
+                            Cancel
                           </button>
-
-                          <div className="flex items-center gap-2">
-                            <button
-                              type="button"
-                              onClick={closeImageSlotEditor}
-                              className="px-4 py-2 rounded-xl border border-[#10281E]/15 text-xs font-semibold text-[#485E50]"
-                            >
-                              Cancel
-                            </button>
-                            <button
-                              type="button"
-                              onClick={saveImageSlot}
-                              disabled={savingImageSlotId !== '' || uploadingPhoto}
-                              className="inline-flex items-center gap-2 px-5 py-2.5 rounded-xl bg-[#10281E] hover:bg-[#193B2D] text-[#F9F6F0] text-xs font-semibold transition-colors shadow-sm"
-                            >
-                              <MatIcon className="!w-4 !h-4 !text-[16px]">
-                                cloud_upload
-                              </MatIcon>
-                              <span>
-                                {savingImageSlotId
-                                  ? 'Publishing...'
-                                  : 'Save & Update Live Section'}
-                              </span>
-                            </button>
-                          </div>
+                          <button
+                            type="button"
+                            onClick={saveImageSlot}
+                            disabled={savingImageSlotId !== '' || uploadingPhoto}
+                            className="inline-flex items-center gap-2 px-5 py-2.5 rounded-xl bg-[#10281E] hover:bg-[#193B2D] disabled:opacity-60 text-[#F9F6F0] text-xs font-semibold transition-colors shadow-sm"
+                          >
+                            <MatIcon className="!w-4 !h-4 !text-[16px]">
+                              cloud_upload
+                            </MatIcon>
+                            <span>
+                              {savingImageSlotId
+                                ? 'Publishing...'
+                                : 'Save & Update Live Section'}
+                            </span>
+                          </button>
                         </div>
                       </div>
                     </div>
@@ -2209,104 +2751,136 @@ export const AdminPage: React.FC = () => {
                 )}
 
                 {/* GRID OF ALL SECTION IMAGE SLOTS */}
-                <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-6">
-                  {filteredImageSlots.map((slot) => (
-                    <div
-                      key={slot.slotId}
-                      className="rounded-3xl bg-white border border-[#10281E]/12 overflow-hidden warm-card-shadow flex flex-col justify-between"
-                    >
-                      <div>
-                        <div className="relative aspect-[16/10] bg-[#10281E] overflow-hidden flex items-center justify-center">
-                          {getSlotLiveImage(slot) ? (
-                            <>
-                              <img
-                                src={getSlotLiveImage(slot)}
-                                alt={getSlotLiveAlt(slot)}
-                                loading="lazy"
-                                className="w-full h-full object-cover"
-                              />
-                              <div className="absolute inset-0 bg-gradient-to-t from-[#0D2118]/85 via-transparent to-transparent" />
-                            </>
-                          ) : (
-                            <div className="text-center p-5 space-y-1.5 text-[#EFE8DC]/80">
-                              <MatIcon className="!w-7 !h-7 !text-[24px] text-[#D49A45] mx-auto">
-                                format_quote
-                              </MatIcon>
-                              <p className="text-xs font-medium">
-                                Buyer Quote Card (Optional Photo)
-                              </p>
-                            </div>
-                          )}
-
-                          <div className="absolute top-3 left-3 flex items-center gap-1.5">
-                            <span className="px-2.5 py-1 rounded-md bg-[#10281E]/90 text-[#D49A45] text-[10px] font-bold uppercase tracking-wider border border-[#D49A45]/30">
-                              {slot.page} Page
-                            </span>
-                            {isSlotCustomized(slot.slotId) && (
-                              <span className="px-2.5 py-1 rounded-md bg-[#1E8E5A] text-white text-[10px] font-bold uppercase tracking-wider">
-                                Custom Live
-                              </span>
+                {filteredImageSlots.length === 0 ? (
+                  <div className="rounded-3xl bg-white border border-[#10281E]/10 p-10 text-center space-y-2 warm-card-shadow">
+                    <MatIcon className="!w-8 !h-8 !text-[28px] text-[#8C5828] mx-auto">
+                      image_search
+                    </MatIcon>
+                    <h3 className="text-base font-display font-semibold text-[#10281E]">
+                      No Matching Photo Slots
+                    </h3>
+                    <p className="text-xs text-[#485E50]">
+                      Clear your search filter or switch to &ldquo;All Pages&rdquo; to see every website section image.
+                    </p>
+                  </div>
+                ) : (
+                  <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-6">
+                    {filteredImageSlots.map((slot) => (
+                      <div
+                        key={slot.slotId}
+                        className="group rounded-3xl bg-white border border-[#10281E]/12 overflow-hidden warm-card-shadow flex flex-col justify-between transition-all hover:border-[#10281E]/30"
+                      >
+                        <div>
+                          <div
+                            onClick={() => openImageSlotEditor(slot)}
+                            role="button"
+                            tabIndex={0}
+                            onKeyDown={(e) => {
+                              if (e.key === 'Enter' || e.key === ' ') {
+                                e.preventDefault();
+                                openImageSlotEditor(slot);
+                              }
+                            }}
+                            className="relative aspect-[16/10] bg-[#10281E] overflow-hidden flex items-center justify-center cursor-pointer"
+                          >
+                            {getSlotLiveImage(slot) ? (
+                              <>
+                                <img
+                                  src={getSlotLiveImage(slot)}
+                                  alt={getSlotLiveAlt(slot)}
+                                  loading="lazy"
+                                  className="w-full h-full object-cover transition-transform duration-300 group-hover:scale-[1.03]"
+                                />
+                                <div className="absolute inset-0 bg-gradient-to-t from-[#0D2118]/85 via-transparent to-transparent" />
+                              </>
+                            ) : (
+                              <div className="text-center p-5 space-y-1.5 text-[#EFE8DC]/80">
+                                <MatIcon className="!w-7 !h-7 !text-[24px] text-[#D49A45] mx-auto">
+                                  format_quote
+                                </MatIcon>
+                                <p className="text-xs font-medium">
+                                  Optional Photo Not Set
+                                </p>
+                              </div>
                             )}
-                          </div>
 
-                          <div className="absolute bottom-3 left-3.5 right-3.5 text-white">
-                            <span className="text-[11px] text-[#EFE8DC]/85 block">
-                              {slot.section}
+                            <span className="absolute top-3 right-3 inline-flex items-center gap-1 px-2.5 py-1 rounded-xl bg-white/95 text-[#10281E] text-[11px] font-semibold shadow-sm">
+                              <MatIcon className="!w-3.5 !h-3.5 !text-[14px]">
+                                photo_camera
+                              </MatIcon>
+                              <span>Change</span>
                             </span>
-                            <h3 className="text-base font-display font-semibold leading-snug">
-                              {slot.title}
-                            </h3>
+
+                            <div className="absolute top-3 left-3 flex items-center gap-1.5">
+                              <span className="px-2.5 py-1 rounded-md bg-[#10281E]/90 text-[#D49A45] text-[10px] font-bold uppercase tracking-wider border border-[#D49A45]/30">
+                                {slot.page}
+                              </span>
+                              {isSlotCustomized(slot.slotId) && (
+                                <span className="px-2.5 py-1 rounded-md bg-[#1E8E5A] text-white text-[10px] font-bold uppercase tracking-wider">
+                                  Custom Live
+                                </span>
+                              )}
+                            </div>
+
+                            <div className="absolute bottom-3 left-3.5 right-3.5 text-white">
+                              <span className="text-[11px] text-[#EFE8DC]/90 block">
+                                {slot.section}
+                              </span>
+                              <h3 className="text-base font-display font-semibold leading-snug">
+                                {slot.title}
+                              </h3>
+                            </div>
+                          </div>
+
+                          <div className="p-5 space-y-2.5">
+                            <p className="text-xs text-[#485E50] leading-relaxed">
+                              {slot.description}
+                            </p>
+                            {slot.defaultContentText && (
+                              <div className="rounded-xl bg-[#F9F6F0] border border-[#10281E]/8 p-2.5 text-[11px] text-[#1C2A21] line-clamp-2">
+                                <span className="font-semibold text-[#8C5828]">
+                                  Live Text:
+                                </span>{' '}
+                                {getSlotLiveText(slot).replace(/\|/g, ' · ')}
+                              </div>
+                            )}
+                            <p className="text-[11px] text-[#8C5828] font-medium">
+                              Ratio: {slot.recommendedRatio}
+                            </p>
                           </div>
                         </div>
 
-                        <div className="p-5 space-y-2.5">
-                          <p className="text-xs text-[#485E50] leading-relaxed">
-                            {slot.description}
-                          </p>
-                          {slot.defaultContentText && (
-                            <div className="rounded-xl bg-[#F9F6F0] border border-[#10281E]/8 p-2.5 text-[11px] text-[#1C2A21] line-clamp-2">
-                              <span className="font-semibold text-[#8C5828]">
-                                Live Text:
-                              </span>{' '}
-                              {getSlotLiveText(slot)}
-                            </div>
-                          )}
-                          <p className="text-[11px] text-[#8C5828] font-medium">
-                            Ratio: {slot.recommendedRatio}
-                          </p>
-                        </div>
-                      </div>
-
-                      <div className="px-5 pb-5 pt-3 border-t border-[#10281E]/8 flex items-center justify-between gap-2">
-                        <button
-                          type="button"
-                          onClick={() => openImageSlotEditor(slot)}
-                          className="inline-flex items-center gap-1.5 px-4 py-2 rounded-xl bg-[#10281E] hover:bg-[#193B2D] text-[#F9F6F0] text-xs font-semibold transition-colors"
-                        >
-                          <MatIcon className="!w-4 !h-4 !text-[15px]">edit_note</MatIcon>
-                          <span>Edit Photo &amp; Text</span>
-                        </button>
-
-                        {savedImageSlotId === slot.slotId ? (
-                          <span className="text-xs font-semibold text-[#1E8E5A] inline-flex items-center gap-1">
-                            <MatIcon className="!w-4 !h-4 !text-[15px]">
-                              check_circle
-                            </MatIcon>
-                            Updated
-                          </span>
-                        ) : isSlotCustomized(slot.slotId) ? (
+                        <div className="px-5 pb-5 pt-3 border-t border-[#10281E]/8 flex items-center justify-between gap-2">
                           <button
                             type="button"
-                            onClick={() => resetImageSlot(slot)}
-                            className="text-xs font-semibold text-[#8C5828] hover:underline"
+                            onClick={() => openImageSlotEditor(slot)}
+                            className="inline-flex items-center gap-1.5 px-4 py-2 rounded-xl bg-[#10281E] hover:bg-[#193B2D] text-[#F9F6F0] text-xs font-semibold transition-colors"
                           >
-                            Reset Default
+                            <MatIcon className="!w-4 !h-4 !text-[15px]">edit_note</MatIcon>
+                            <span>Change Photo &amp; Text</span>
                           </button>
-                        ) : null}
+
+                          {savedImageSlotId === slot.slotId ? (
+                            <span className="text-xs font-semibold text-[#1E8E5A] inline-flex items-center gap-1">
+                              <MatIcon className="!w-4 !h-4 !text-[15px]">
+                                check_circle
+                              </MatIcon>
+                              Updated
+                            </span>
+                          ) : isSlotCustomized(slot.slotId) ? (
+                            <button
+                              type="button"
+                              onClick={() => resetImageSlot(slot)}
+                              className="text-xs font-semibold text-[#8C5828] hover:underline"
+                            >
+                              Reset Default
+                            </button>
+                          ) : null}
+                        </div>
                       </div>
-                    </div>
-                  ))}
-                </div>
+                    ))}
+                  </div>
+                )}
               </div>
             )}
 
@@ -2421,8 +2995,8 @@ export const AdminPage: React.FC = () => {
                       />
                     </div>
 
-                    {/* Optional Notice Photo Upload */}
-                    <div className="rounded-2xl bg-[#F9F6F0] border border-[#10281E]/12 p-4 space-y-2.5">
+                    {/* Optional Notice Photo Selector */}
+                    <div className="rounded-2xl bg-[#F9F6F0] border border-[#10281E]/12 p-4 space-y-3">
                       <div className="flex items-center justify-between">
                         <span className="text-xs font-semibold text-[#10281E]">
                           Optional Batch / Yard Photo
@@ -2448,12 +3022,89 @@ export const AdminPage: React.FC = () => {
                         </div>
                       )}
 
-                      <input
-                        type="file"
-                        accept="image/jpeg,image/png,image/webp"
-                        onChange={onSupplyUpdatePhotoFileSelected}
-                        className="block w-full text-xs text-[#485E50] file:mr-3 file:py-1.5 file:px-3 file:rounded-lg file:border-0 file:text-xs file:font-semibold file:bg-[#10281E] file:text-[#F9F6F0] hover:file:bg-[#193B2D] file:cursor-pointer"
-                      />
+                      <div className="grid grid-cols-3 gap-1.5 p-1 rounded-xl bg-[#EFE8DC]">
+                        <button
+                          type="button"
+                          onClick={() => setUpdImageTab('library')}
+                          className={`px-2 py-1.5 rounded-lg text-[11px] font-semibold transition-all ${
+                            updImageTab === 'library'
+                              ? 'bg-[#10281E] text-[#F9F6F0]'
+                              : 'text-[#485E50] hover:text-[#10281E]'
+                          }`}
+                        >
+                          Yard Library
+                        </button>
+                        <button
+                          type="button"
+                          onClick={() => setUpdImageTab('url')}
+                          className={`px-2 py-1.5 rounded-lg text-[11px] font-semibold transition-all ${
+                            updImageTab === 'url'
+                              ? 'bg-[#10281E] text-[#F9F6F0]'
+                              : 'text-[#485E50] hover:text-[#10281E]'
+                          }`}
+                        >
+                          Paste URL
+                        </button>
+                        <button
+                          type="button"
+                          onClick={() => setUpdImageTab('upload')}
+                          className={`px-2 py-1.5 rounded-lg text-[11px] font-semibold transition-all ${
+                            updImageTab === 'upload'
+                              ? 'bg-[#10281E] text-[#F9F6F0]'
+                              : 'text-[#485E50] hover:text-[#10281E]'
+                          }`}
+                        >
+                          Upload File
+                        </button>
+                      </div>
+
+                      {updImageTab === 'library' && (
+                        <div className="grid grid-cols-5 gap-1.5">
+                          {SITE_ASSET_IMAGE_PRESETS.map((preset) => (
+                            <button
+                              key={preset.url}
+                              type="button"
+                              onClick={() => setUpdImage(preset.url)}
+                              title={preset.label}
+                              className={`aspect-[4/3] rounded-lg overflow-hidden border-2 transition-all ${
+                                updImage === preset.url
+                                  ? 'border-[#D49A45] ring-2 ring-[#10281E]'
+                                  : 'border-transparent opacity-80 hover:opacity-100'
+                              }`}
+                            >
+                              <img
+                                src={preset.url}
+                                alt={preset.label}
+                                className="w-full h-full object-cover"
+                              />
+                            </button>
+                          ))}
+                        </div>
+                      )}
+
+                      {updImageTab === 'url' && (
+                        <input
+                          type="url"
+                          value={updImage}
+                          onChange={(e) => setUpdImage(e.target.value)}
+                          placeholder="https://example.com/batch-photo.jpg"
+                          className="w-full px-3 py-2 rounded-xl bg-white border border-[#10281E]/15 text-xs text-[#1C2A21]"
+                        />
+                      )}
+
+                      {updImageTab === 'upload' &&
+                        (!firebase.r2Status.configured ? (
+                          <p className="text-[11px] text-[#8C5828]">
+                            Direct file upload needs Cloudflare R2 keys. Use Yard Library or Paste URL instead.
+                          </p>
+                        ) : (
+                          <input
+                            type="file"
+                            accept="image/jpeg,image/png,image/webp"
+                            onChange={onSupplyUpdatePhotoFileSelected}
+                            className="block w-full text-xs text-[#485E50] file:mr-3 file:py-1.5 file:px-3 file:rounded-lg file:border-0 file:text-xs file:font-semibold file:bg-[#10281E] file:text-[#F9F6F0] hover:file:bg-[#193B2D] file:cursor-pointer"
+                          />
+                        ))}
                     </div>
 
                     <label className="inline-flex items-center gap-2 text-xs font-semibold text-[#10281E] cursor-pointer">

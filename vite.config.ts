@@ -16,6 +16,18 @@ import {
 function createLocalApiMiddleware() {
   const apiApp = express();
 
+  apiApp.use((req, res, next) => {
+    res.setHeader('Access-Control-Allow-Origin', '*');
+    res.setHeader('Access-Control-Allow-Methods', 'GET, POST, PUT, DELETE, OPTIONS');
+    res.setHeader('Access-Control-Allow-Headers', 'Content-Type, Authorization, X-Upload-Folder, X-Upload-Filename');
+    res.setHeader('Alt-Svc', 'clear');
+    if (req.method === 'OPTIONS') {
+      res.status(204).end();
+      return;
+    }
+    next();
+  });
+
   apiApp.get('/api/r2/status', (_req, res) => {
     const status = getR2ConfigStatus(process.env);
     res.setHeader('Cache-Control', 'no-store');

@@ -163,7 +163,15 @@ export const FirebaseProvider: React.FC<{ children: React.ReactNode }> = ({
   >([]);
   const [publishedUpdates, setPublishedUpdates] = useState<SupplyUpdateRecord[]>([]);
   const [siteImages, setSiteImages] = useState<Record<string, SiteSectionImageRecord>>(
-    {}
+    () => {
+      try {
+        const cached = localStorage.getItem('sanduwara_site_images');
+        if (cached) {
+          return JSON.parse(cached);
+        }
+      } catch {}
+      return {};
+    }
   );
   const [siteImagesReady, setSiteImagesReady] = useState<boolean>(true);
   const [materialsReady, setMaterialsReady] = useState<boolean>(true);
@@ -202,9 +210,13 @@ export const FirebaseProvider: React.FC<{ children: React.ReactNode }> = ({
         };
 
         if (data.siteImages && Object.keys(data.siteImages).length > 0) {
-          setSiteImages((prev) =>
-            Object.keys(prev).length === 0 ? data.siteImages! : prev
-          );
+          setSiteImages((prev) => {
+            const next = Object.keys(prev).length === 0 ? data.siteImages! : prev;
+            try {
+              localStorage.setItem('sanduwara_site_images', JSON.stringify(next));
+            } catch {}
+            return next;
+          });
           setSiteImagesReady(true);
         }
         if (
@@ -310,6 +322,9 @@ export const FirebaseProvider: React.FC<{ children: React.ReactNode }> = ({
           }
         }
         setSiteImages(map);
+        try {
+          localStorage.setItem('sanduwara_site_images', JSON.stringify(map));
+        } catch {}
         setSiteImagesReady(true);
       },
       (error) => {

@@ -26,10 +26,16 @@ export const HomePage: React.FC = () => {
 
   const pageRef = useGsapPage<HTMLDivElement>();
   const testimonialRef = useRef<HTMLDivElement | null>(null);
-  const { liveCatalogMaterials, liveSiteImages } = useFirebase();
+  const {
+    liveCatalogMaterials,
+    liveSiteImages,
+    siteImages,
+    getSectionSlotImage,
+    getSectionSlotAlt,
+  } = useFirebase();
   const [testimonialIdx, setTestimonialIdx] = useState(0);
 
-  const heroImageSrc = liveSiteImages.heroHusks || SITE_IMAGES.heroHusks;
+  const heroImageSrc = getSectionSlotImage('home_hero_slide_1', SITE_IMAGES.heroHusks);
 
   const materialsList =
     liveCatalogMaterials.length >= 2 ? liveCatalogMaterials : MATERIALS;
@@ -39,23 +45,39 @@ export const HomePage: React.FC = () => {
   const chipsItem =
     materialsList.find((m) => m.slug === 'coconut-husk-chips') || MATERIALS[1];
 
+  const husksRangeImage =
+    siteImages['home_hero_slide_2']?.imageUrl ||
+    husksItem.image ||
+    SITE_IMAGES.heroHusks;
+  const chipsRangeImage =
+    siteImages['home_why_choose_main']?.imageUrl ||
+    chipsItem.image ||
+    SITE_IMAGES.huskChips;
+  const whyChooseImage =
+    siteImages['home_process_step_4']?.imageUrl ||
+    husksItem.image ||
+    SITE_IMAGES.heroHusks;
+
   const rangeCards = [
     {
       title: husksItem.name,
-      image: husksItem.image || SITE_IMAGES.heroHusks,
-      alt: husksItem.imageAlt,
+      image: husksRangeImage,
+      alt: getSectionSlotAlt('home_hero_slide_2', husksItem.imageAlt),
       to: `/products#${husksItem.slug}`,
     },
     {
       title: chipsItem.name,
-      image: chipsItem.image || SITE_IMAGES.huskChips,
-      alt: chipsItem.imageAlt,
+      image: chipsRangeImage,
+      alt: getSectionSlotAlt('home_why_choose_main', chipsItem.imageAlt),
       to: `/products#${chipsItem.slug}`,
     },
     {
       title: 'Bulk Baled Supply',
       image: liveSiteImages.supplyBales || SITE_IMAGES.supplyBales,
-      alt: 'Baled coconut materials ready for bulk dispatch',
+      alt: getSectionSlotAlt(
+        'home_process_step_3',
+        'Baled coconut materials ready for bulk dispatch'
+      ),
       to: '/contact?material=Bulk%20Baled%20Supply',
     },
   ];
@@ -63,19 +85,19 @@ export const HomePage: React.FC = () => {
   const processGallery = [
     {
       label: '01 · Plantation Collection',
-      image: liveSiteImages.heroHusks || SITE_IMAGES.heroHusks,
+      image: getSectionSlotImage('home_process_step_1', SITE_IMAGES.heroHusks),
     },
     {
       label: '02 · Open-Yard Preparation',
-      image: liveSiteImages.preparationYard || SITE_IMAGES.preparationYard,
+      image: getSectionSlotImage('home_process_step_2', SITE_IMAGES.preparationYard),
     },
     {
       label: '03 · Cut Husk Chips',
-      image: liveSiteImages.huskChips || SITE_IMAGES.huskChips,
+      image: getSectionSlotImage('about_resource_2', SITE_IMAGES.huskChips),
     },
     {
       label: '04 · Bulk Bale Dispatch',
-      image: liveSiteImages.supplyBales || SITE_IMAGES.supplyBales,
+      image: getSectionSlotImage('home_process_step_3', SITE_IMAGES.supplyBales),
     },
   ];
 
@@ -113,6 +135,8 @@ export const HomePage: React.FC = () => {
               data-gsap-image
               src={heroImageSrc}
               alt="Coconut husks harvested beneath sunlit Sri Lankan palm trees"
+              loading="eager"
+              fetchPriority="high"
               referrerPolicy="no-referrer"
               className="w-full h-full object-cover object-center contrast-[1.04] saturate-[1.08]"
             />
@@ -380,8 +404,11 @@ export const HomePage: React.FC = () => {
               >
                 <img
                   data-gsap-image
-                  src={husksItem.image || SITE_IMAGES.heroHusks}
-                  alt="Matured coconut husks stacked at Kurunegala sourcing hub"
+                  src={whyChooseImage}
+                  alt={getSectionSlotAlt(
+                    'home_process_step_4',
+                    'Matured coconut husks stacked at Kurunegala sourcing hub'
+                  )}
                   loading="lazy"
                   referrerPolicy="no-referrer"
                   className="w-full h-full object-cover object-center"
