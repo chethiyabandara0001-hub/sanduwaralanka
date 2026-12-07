@@ -196,6 +196,7 @@ export const AdminPage: React.FC = () => {
     }
 
     setLoadingData(true);
+    void firebase.checkR2Status();
     void firebase.ensureInitialCatalogInFirestore();
 
     const unsubInquiries = firebase.subscribeInquiries(
@@ -441,6 +442,9 @@ export const AdminPage: React.FC = () => {
           : 'url'
     );
     setUploadedR2Message('');
+    if (!firebase.r2Status.configured) {
+      void firebase.checkR2Status();
+    }
     setMatName(mat.name);
     setMatCategory(mat.category);
     setMatFilterCategory(mat.filterCategory || 'Coconut Husks');
@@ -632,6 +636,9 @@ export const AdminPage: React.FC = () => {
           : 'url'
     );
     setUploadedR2Message('');
+    if (!firebase.r2Status.configured) {
+      void firebase.checkR2Status();
+    }
   };
 
   const closeImageSlotEditor = () => {
@@ -1843,15 +1850,28 @@ export const AdminPage: React.FC = () => {
                               {matImageTab === 'upload' && (
                                 <div className="space-y-2.5">
                                   {!firebase.r2Status.configured ? (
-                                    <div className="rounded-xl bg-[#D49A45]/15 border border-[#D49A45]/40 p-3 text-xs text-[#6E451D] space-y-1.5">
-                                      <p className="font-semibold flex items-center gap-1.5">
-                                        <MatIcon className="!w-4 !h-4 !text-[16px]">
-                                          info
-                                        </MatIcon>
-                                        <span>Cloudflare R2 Upload Not Connected</span>
-                                      </p>
+                                    <div className="rounded-xl bg-[#D49A45]/15 border border-[#D49A45]/40 p-3 text-xs text-[#6E451D] space-y-2">
+                                      <div className="flex items-center justify-between gap-2">
+                                        <p className="font-semibold flex items-center gap-1.5">
+                                          <MatIcon className="!w-4 !h-4 !text-[16px]">
+                                            info
+                                          </MatIcon>
+                                          <span>Cloudflare R2 Upload Not Connected</span>
+                                        </p>
+                                        <button
+                                          type="button"
+                                          onClick={refreshR2Connection}
+                                          disabled={checkingR2Status}
+                                          className="px-2.5 py-1 rounded-lg bg-white/80 hover:bg-white border border-[#8C5828]/25 text-[11px] font-semibold text-[#10281E]"
+                                        >
+                                          {checkingR2Status ? 'Checking...' : 'Retry Check'}
+                                        </button>
+                                      </div>
                                       <p className="text-[11px] leading-relaxed">
-                                        Direct file upload saves photos to Cloudflare R2 storage, which is not configured in this environment yet. Switch to{' '}
+                                        {firebase.r2Status.statusReason === 'static-host'
+                                          ? 'This URL is serving static files only (no /api/r2/* backend active on this host). Use the Development URL or deploy with Cloudflare Pages Functions.'
+                                          : 'The server at this URL does not have Cloudflare R2 environment variables configured (R2_ACCOUNT_ID, R2_ACCESS_KEY_ID, R2_SECRET_ACCESS_KEY, R2_BUCKET_NAME, or R2_BUCKET binding).'}{' '}
+                                        You can also use{' '}
                                         <button
                                           type="button"
                                           onClick={() => setMatImageTab('library')}
@@ -1867,7 +1887,7 @@ export const AdminPage: React.FC = () => {
                                         >
                                           Paste URL
                                         </button>{' '}
-                                        to update this photo right now.
+                                        right now.
                                       </p>
                                     </div>
                                   ) : (
@@ -2624,15 +2644,28 @@ export const AdminPage: React.FC = () => {
                               {slotImageTab === 'upload' && (
                                 <div className="space-y-2.5">
                                   {!firebase.r2Status.configured ? (
-                                    <div className="rounded-xl bg-[#D49A45]/15 border border-[#D49A45]/40 p-3.5 text-xs text-[#6E451D] space-y-1.5">
-                                      <p className="font-semibold flex items-center gap-1.5">
-                                        <MatIcon className="!w-4 !h-4 !text-[16px]">
-                                          info
-                                        </MatIcon>
-                                        <span>Cloudflare R2 Upload Not Connected</span>
-                                      </p>
+                                    <div className="rounded-xl bg-[#D49A45]/15 border border-[#D49A45]/40 p-3.5 text-xs text-[#6E451D] space-y-2">
+                                      <div className="flex items-center justify-between gap-2">
+                                        <p className="font-semibold flex items-center gap-1.5">
+                                          <MatIcon className="!w-4 !h-4 !text-[16px]">
+                                            info
+                                          </MatIcon>
+                                          <span>Cloudflare R2 Upload Not Connected</span>
+                                        </p>
+                                        <button
+                                          type="button"
+                                          onClick={refreshR2Connection}
+                                          disabled={checkingR2Status}
+                                          className="px-2.5 py-1 rounded-lg bg-white/80 hover:bg-white border border-[#8C5828]/25 text-[11px] font-semibold text-[#10281E]"
+                                        >
+                                          {checkingR2Status ? 'Checking...' : 'Retry Check'}
+                                        </button>
+                                      </div>
                                       <p className="text-[11px] leading-relaxed">
-                                        Direct file upload requires Cloudflare R2 keys on the server. Switch to{' '}
+                                        {firebase.r2Status.statusReason === 'static-host'
+                                          ? 'This URL is serving static files only (no /api/r2/* backend active on this host). Use the Development URL or deploy with Cloudflare Pages Functions.'
+                                          : 'The server at this URL does not have Cloudflare R2 environment variables configured (R2_ACCOUNT_ID, R2_ACCESS_KEY_ID, R2_SECRET_ACCESS_KEY, R2_BUCKET_NAME, or R2_BUCKET binding).'}{' '}
+                                        You can also use{' '}
                                         <button
                                           type="button"
                                           onClick={() => setSlotImageTab('library')}
@@ -2648,7 +2681,7 @@ export const AdminPage: React.FC = () => {
                                         >
                                           Paste URL
                                         </button>{' '}
-                                        to update this photo right now.
+                                        right now.
                                       </p>
                                     </div>
                                   ) : (
@@ -3179,9 +3212,21 @@ export const AdminPage: React.FC = () => {
 
                       {updImageTab === 'upload' &&
                         (!firebase.r2Status.configured ? (
-                          <p className="text-[11px] text-[#8C5828]">
-                            Direct file upload needs Cloudflare R2 keys. Use Yard Library or Paste URL instead.
-                          </p>
+                          <div className="rounded-xl bg-[#D49A45]/15 border border-[#D49A45]/40 p-3 text-[11px] text-[#6E451D] flex items-center justify-between gap-2">
+                            <span>
+                              {firebase.r2Status.statusReason === 'static-host'
+                                ? 'Static host detected (/api/r2/* inactive). Use Yard Library or Paste URL.'
+                                : 'R2 keys not detected on this server. Add R2 env vars or use Yard Library.'}
+                            </span>
+                            <button
+                              type="button"
+                              onClick={refreshR2Connection}
+                              disabled={checkingR2Status}
+                              className="shrink-0 px-2.5 py-1 rounded-lg bg-white/80 hover:bg-white border border-[#8C5828]/25 font-semibold text-[#10281E]"
+                            >
+                              {checkingR2Status ? 'Checking...' : 'Retry'}
+                            </button>
+                          </div>
                         ) : (
                           <div className="space-y-2">
                             <label

@@ -180,20 +180,61 @@ export const FirebaseProvider: React.FC<{ children: React.ReactNode }> = ({
     configured: false,
     bucketName: '',
     publicDeliveryMode: 'app-proxy',
+    checked: false,
   });
 
   const publicSyncReady = siteImagesReady && materialsReady;
 
   const checkR2Status = useCallback(async () => {
-    try {
-      const res = await fetch('/api/r2/status', {
-        headers: { 'Cache-Control': 'no-store' },
+    const attemptFetch = async (): Promise<R2StorageStatus> => {
+      const res = await fetch(`/api/r2/status?t=${Date.now()}`, {
+        cache: 'no-store',
       });
-      if (!res.ok) return;
+      const contentType = (res.headers.get('content-type') || '').toLowerCase();
+      if (!res.ok) {
+        return {
+          configured: false,
+          bucketName: '',
+          publicDeliveryMode: 'app-proxy',
+          checked: true,
+          statusReason: 'network-error',
+        };
+      }
+      if (!contentType.includes('application/json')) {
+        return {
+          configured: false,
+          bucketName: '',
+          publicDeliveryMode: 'app-proxy',
+          checked: true,
+          statusReason: 'static-host',
+        };
+      }
       const data = (await res.json()) as R2StorageStatus;
-      setR2Status(data);
-    } catch {
-      // Ignore network error during check
+      return {
+        ...data,
+        checked: true,
+        statusReason: data.configured ? 'connected' : 'missing-env',
+      };
+    };
+
+    for (let attempt = 0; attempt < 3; attempt++) {
+      try {
+        const result = await attemptFetch();
+        setR2Status(result);
+        if (result.configured || result.statusReason === 'static-host' || result.statusReason === 'missing-env') {
+          return;
+        }
+      } catch {
+        if (attempt === 2) {
+          setR2Status((prev) => ({
+            ...prev,
+            checked: true,
+            statusReason: prev.configured ? 'connected' : 'network-error',
+          }));
+          return;
+        }
+      }
+      await new Promise((resolve) => setTimeout(resolve, 600 * (attempt + 1)));
     }
   }, []);
 
