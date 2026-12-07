@@ -15,7 +15,7 @@ export async function onRequestPost(context: CloudflarePagesContext): Promise<Re
     return jsonResponse(
       {
         error:
-          'Cloudflare R2 storage is not configured on Cloudflare Pages. Bind an R2 bucket as R2_BUCKET or set R2_ACCOUNT_ID, R2_ACCESS_KEY_ID, R2_SECRET_ACCESS_KEY, and R2_BUCKET_NAME in Cloudflare Pages Settings.',
+          'Cloudflare R2 storage is not configured on Cloudflare Pages. Bind an R2 bucket as R2_BUCKET or set CLOUDFLARE_R2_ACCOUNT_ID, CLOUDFLARE_R2_ACCESS_KEY_ID, CLOUDFLARE_R2_SECRET_ACCESS_KEY, and CLOUDFLARE_R2_BUCKET_NAME in Cloudflare Pages Settings.',
       },
       503,
     );
@@ -26,26 +26,34 @@ export async function onRequestPost(context: CloudflarePagesContext): Promise<Re
   );
   if (!authResult.authorized) {
     return jsonResponse(
-      {error: authResult.reason ?? 'Administrator authorization required.'},
+      { error: authResult.reason ?? 'Administrator authorization required.' },
       401,
     );
   }
 
   const requestUrl = new URL(context.request.url);
-  const rawCategory = (requestUrl.searchParams.get('category') ?? '').trim();
+  const rawCategory = (
+    context.request.headers.get('x-upload-folder') ??
+    requestUrl.searchParams.get('category') ??
+    'site-sections'
+  ).trim();
   if (!isValidR2Category(rawCategory)) {
     return jsonResponse(
-      {error: 'Invalid upload category. Use materials, updates, or sections.'},
+      { error: 'Invalid upload category. Use materials, updates, or site-sections.' },
       400,
     );
   }
 
-  const rawItemId = (requestUrl.searchParams.get('itemId') ?? 'image').trim();
+  const rawItemId = (
+    context.request.headers.get('x-upload-filename') ??
+    requestUrl.searchParams.get('itemId') ??
+    'image'
+  ).trim();
   const contentLengthHeader = context.request.headers.get('content-length');
   if (contentLengthHeader) {
     const declaredLength = Number(contentLengthHeader);
     if (Number.isFinite(declaredLength) && declaredLength > R2_MAX_IMAGE_BYTES) {
-      return jsonResponse({error: 'Image size must not exceed 10 MB.'}, 413);
+      return jsonResponse({ error: 'Image size must not exceed 10 MB.' }, 413);
     }
   }
 
@@ -54,14 +62,14 @@ export async function onRequestPost(context: CloudflarePagesContext): Promise<Re
     const buffer = await context.request.arrayBuffer();
     bytes = new Uint8Array(buffer);
   } catch {
-    return jsonResponse({error: 'Could not read uploaded image bytes.'}, 400);
+    return jsonResponse({ error: 'Could not read uploaded image bytes.' }, 400);
   }
 
   if (bytes.byteLength < R2_MIN_IMAGE_BYTES) {
-    return jsonResponse({error: 'Image payload is empty or too small.'}, 400);
+    return jsonResponse({ error: 'Image payload is empty or too small.' }, 400);
   }
   if (bytes.byteLength > R2_MAX_IMAGE_BYTES) {
-    return jsonResponse({error: 'Image size must not exceed 10 MB.'}, 413);
+    return jsonResponse({ error: 'Image size must not exceed 10 MB.' }, 413);
   }
 
   try {
@@ -71,12 +79,12 @@ export async function onRequestPost(context: CloudflarePagesContext): Promise<Re
       itemSlug: rawItemId,
       bytes,
     });
-    return jsonResponse(uploaded, 201);
+    return jsonResponse(uploaded, 200);
   } catch (error) {
     const message =
       error instanceof Error ? error.message : 'Could not upload image to Cloudflare R2.';
     const statusCode =
       message.includes('Unsupported') || message.includes('Image size') ? 400 : 502;
-    return jsonResponse({error: message}, statusCode);
+    return jsonResponse({ error: message }, statusCode);
   }
 }

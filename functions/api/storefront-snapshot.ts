@@ -1,14 +1,34 @@
-import {jsonResponse} from '../../cloudflare/r2-edge';
-import {getCachedServerStorefrontSnapshot} from '../../src/app/utils/firestore-rest';
+import { getCachedPublicStorefrontSnapshot } from '../../src/lib/firestore-rest';
 
-export async function onRequestGet(): Promise<Response> {
+interface PagesContext {
+  env: Record<string, string | undefined>;
+}
+
+export async function onRequestGet(context: PagesContext): Promise<Response> {
   try {
-    const snapshot = await getCachedServerStorefrontSnapshot();
-    if (!snapshot) {
-      return jsonResponse({error: 'Storefront snapshot temporarily unavailable'}, 503, 'no-store');
-    }
-    return jsonResponse(snapshot, 200, 'public, max-age=60, s-maxage=300');
+    const snapshot = await getCachedPublicStorefrontSnapshot(context.env);
+    return new Response(JSON.stringify(snapshot), {
+      status: 200,
+      headers: {
+        'Content-Type': 'application/json',
+        'Cache-Control': 'public, max-age=15, s-maxage=60, stale-while-revalidate=300',
+      },
+    });
   } catch {
-    return jsonResponse({error: 'Storefront snapshot temporarily unavailable'}, 503, 'no-store');
+    return new Response(
+      JSON.stringify({
+        siteImages: {},
+        publishedMaterials: [],
+        publishedUpdates: [],
+        fetchedAt: Date.now(),
+      }),
+      {
+        status: 200,
+        headers: {
+          'Content-Type': 'application/json',
+          'Cache-Control': 'no-store',
+        },
+      },
+    );
   }
 }

@@ -1,0 +1,2566 @@
+import React, { useEffect, useMemo, useState } from 'react';
+import { Link } from 'react-router-dom';
+import { MatIcon } from '../components/MatIcon';
+import {
+  BUSINESS_INFO,
+  MATERIALS,
+  SITE_IMAGE_SLOTS,
+  type MaterialFilterCategory,
+  type SiteImageSlotDefinition,
+} from '../lib/catalog';
+import {
+  INQUIRY_STATUS_OPTIONS,
+  MATERIAL_FILTER_CATEGORY_OPTIONS,
+  MATERIAL_STOCK_OPTIONS,
+  SITE_ASSET_IMAGE_PRESETS,
+  buildInquiriesCsv,
+  computeAdminMetrics,
+  filterAdminInquiries,
+  parseMultilineList,
+  slugifyMaterialName,
+} from '../lib/admin';
+import type {
+  AdminInquiryRecord,
+  AdminSection,
+  InquiryStatus,
+  MaterialAvailabilityRecord,
+  MaterialStockStatus,
+  SupplyUpdateRecord,
+} from '../types';
+import { useFirebase } from '../hooks/useFirebase';
+import { useDocumentTitle } from '../hooks/useDocumentTitle';
+
+const STATUS_FILTER_PILLS: { value: 'all' | InquiryStatus; label: string }[] = [
+  { value: 'all', label: 'All' },
+  { value: 'new', label: 'New' },
+  { value: 'reviewed', label: 'Reviewed' },
+  { value: 'quoted', label: 'Quoted' },
+  { value: 'closed', label: 'Closed' },
+];
+
+const SITE_IMAGE_PAGE_TABS: ('All' | 'Home' | 'Products' | 'About' | 'Process')[] = [
+  'All',
+  'Home',
+  'Products',
+  'About',
+  'Process',
+];
+
+export const AdminPage: React.FC = () => {
+  useDocumentTitle('Admin Console | Sanduwara Lanka (PVT) LTD');
+  const firebase = useFirebase();
+
+  const [activeSection, setActiveSection] = useState<AdminSection>('inquiries');
+  const [inquiries, setInquiries] = useState<AdminInquiryRecord[]>([]);
+  const [materials, setMaterials] = useState<MaterialAvailabilityRecord[]>([]);
+  const [updates, setUpdates] = useState<SupplyUpdateRecord[]>([]);
+  const [loadingData, setLoadingData] = useState(false);
+
+  // Inquiries filter & selection state
+  const [statusFilter, setStatusFilter] = useState<'all' | InquiryStatus>('all');
+  const [materialFilter, setMaterialFilter] = useState('all');
+  const [searchQuery, setSearchQuery] = useState('');
+  const [selectedInquiryId, setSelectedInquiryId] = useState('');
+  const [updatingInquiryId, setUpdatingInquiryId] = useState('');
+  const [confirmDeleteId, setConfirmDeleteId] = useState('');
+
+  // Material editor state
+  const [editingMaterial, setEditingMaterial] =
+    useState<MaterialAvailabilityRecord | null>(null);
+  const [isCreatingNewMaterial, setIsCreatingNewMaterial] = useState(false);
+  const [confirmDeleteMaterialSlug, setConfirmDeleteMaterialSlug] = useState('');
+  const [savingMaterialSlug, setSavingMaterialSlug] = useState('');
+  const [savedMaterialSlug, setSavedMaterialSlug] = useState('');
+  const [syncingAllMaterials, setSyncingAllMaterials] = useState(false);
+  const [materialError, setMaterialError] = useState('');
+
+  // Material form fields
+  const [matName, setMatName] = useState('');
+  const [matCategory, setMatCategory] = useState('');
+  const [matFilterCategory, setMatFilterCategory] =
+    useState<Exclude<MaterialFilterCategory, 'All'>>('Coconut Husk & Fibre');
+  const [matAvailabilityStatus, setMatAvailabilityStatus] =
+    useState<MaterialStockStatus>('in-stock');
+  const [matHighlightBadge, setMatHighlightBadge] = useState('Direct Plantation Supply');
+  const [matImage, setMatImage] = useState(
+    '/assets/images/bright_hero_husks_1796530132682.jpg'
+  );
+  const [matImageAlt, setMatImageAlt] = useState('');
+  const [matShortTagline, setMatShortTagline] = useState('');
+  const [matDescription, setMatDescription] = useState('');
+  const [matKeyCharacteristicsText, setMatKeyCharacteristicsText] = useState('');
+  const [matCommonApplicationsText, setMatCommonApplicationsText] = useState('');
+  const [matSupplyFormat, setMatSupplyFormat] = useState('');
+  const [matMoq, setMatMoq] = useState('');
+  const [matLeadTimeNote, setMatLeadTimeNote] = useState('');
+  const [matPublished, setMatPublished] = useState(true);
+
+  // Site Section Image Slots state
+  const [imagePageFilter, setImagePageFilter] = useState<
+    'All' | 'Home' | 'Products' | 'About' | 'Process'
+  >('All');
+  const [editingImageSlot, setEditingImageSlot] =
+    useState<SiteImageSlotDefinition | null>(null);
+  const [savingImageSlotId, setSavingImageSlotId] = useState('');
+  const [savedImageSlotId, setSavedImageSlotId] = useState('');
+  const [imageSlotError, setImageSlotError] = useState('');
+
+  // Site Section Image form fields
+  const [slotImageUrl, setSlotImageUrl] = useState('');
+  const [slotImageAlt, setSlotImageAlt] = useState('');
+  const [slotContentText, setSlotContentText] = useState('');
+
+  // Supply update state
+  const [creatingUpdate, setCreatingUpdate] = useState(false);
+  const [updateError, setUpdateError] = useState('');
+  const [updateSuccess, setUpdateSuccess] = useState('');
+  const [uploadingPhoto, setUploadingPhoto] = useState(false);
+
+  // Supply update form fields
+  const [updTitle, setUpdTitle] = useState('');
+  const [updCategory, setUpdCategory] = useState('Raw Coconut Husks');
+  const [updSummary, setUpdSummary] = useState('');
+  const [updAvailabilityNote, setUpdAvailabilityNote] = useState('');
+  const [updImage, setUpdImage] = useState('');
+  const [updImageAlt, setUpdImageAlt] = useState('');
+  const [updPublished, setUpdPublished] = useState(true);
+
+  useEffect(() => {
+    const currentUser = firebase.user;
+    const adminOk = firebase.isAdmin;
+
+    if (!currentUser || !adminOk) {
+      setInquiries([]);
+      setMaterials([]);
+      setUpdates([]);
+      return;
+    }
+
+    setLoadingData(true);
+    void firebase.ensureInitialCatalogInFirestore();
+
+    const unsubInquiries = firebase.subscribeInquiries(
+      (records) => {
+        setInquiries(records);
+        setLoadingData(false);
+        setSelectedInquiryId((prevId) => {
+          if (!prevId && records.length > 0) {
+            return records[0].id;
+          }
+          if (prevId && !records.some((r) => r.id === prevId)) {
+            return records[0]?.id || '';
+          }
+          return prevId;
+        });
+      },
+      () => {
+        setLoadingData(false);
+      }
+    );
+
+    const unsubMaterials = firebase.subscribeAdminMaterials((records) => {
+      setMaterials(records);
+    });
+
+    const unsubUpdates = firebase.subscribeAdminSupplyUpdates((records) => {
+      setUpdates(records);
+    });
+
+    return () => {
+      unsubInquiries();
+      unsubMaterials();
+      unsubUpdates();
+    };
+  }, [
+    firebase.user,
+    firebase.isAdmin,
+    firebase.ensureInitialCatalogInFirestore,
+    firebase.subscribeInquiries,
+    firebase.subscribeAdminMaterials,
+    firebase.subscribeAdminSupplyUpdates,
+  ]);
+
+  const metrics = useMemo(
+    () => computeAdminMetrics(inquiries, materials, updates),
+    [inquiries, materials, updates]
+  );
+
+  const filteredInquiries = useMemo(
+    () => filterAdminInquiries(inquiries, statusFilter, searchQuery, materialFilter),
+    [inquiries, statusFilter, searchQuery, materialFilter]
+  );
+
+  const selectedInquiry = useMemo(() => {
+    const list = filteredInquiries;
+    if (list.length === 0) return null;
+    const found = list.find((item) => item.id === selectedInquiryId);
+    return found || list[0];
+  }, [filteredInquiries, selectedInquiryId]);
+
+  const filteredImageSlots = useMemo(() => {
+    if (imagePageFilter === 'All') {
+      return SITE_IMAGE_SLOTS;
+    }
+    return SITE_IMAGE_SLOTS.filter((s) => s.page === imagePageFilter);
+  }, [imagePageFilter]);
+
+  const materialFilterNames = useMemo(
+    () => firebase.liveCatalogMaterials.map((m) => m.name),
+    [firebase.liveCatalogMaterials]
+  );
+
+  const clearFilters = () => {
+    setStatusFilter('all');
+    setMaterialFilter('all');
+    setSearchQuery('');
+  };
+
+  const refreshAll = async () => {
+    if (!firebase.user || !firebase.isAdmin) return;
+    setLoadingData(true);
+    try {
+      const records = await firebase.fetchInquiries();
+      setInquiries(records);
+    } finally {
+      setLoadingData(false);
+    }
+  };
+
+  const setInquiryStatus = async (inquiryId: string, status: InquiryStatus) => {
+    setUpdatingInquiryId(inquiryId);
+    try {
+      await firebase.updateInquiryStatus(inquiryId, status);
+    } finally {
+      setUpdatingInquiryId('');
+    }
+  };
+
+  const confirmDeleteInquiry = async (inquiryId: string) => {
+    setUpdatingInquiryId(inquiryId);
+    try {
+      await firebase.deleteInquiry(inquiryId);
+      setConfirmDeleteId('');
+    } finally {
+      setUpdatingInquiryId('');
+    }
+  };
+
+  const exportCsv = () => {
+    const csv = buildInquiriesCsv(filteredInquiries);
+    const blob = new Blob([csv], { type: 'text/csv;charset=utf-8;' });
+    const url = URL.createObjectURL(blob);
+    const link = document.createElement('a');
+    link.href = url;
+    const dateStamp = new Date().toISOString().slice(0, 10);
+    link.setAttribute('download', `sanduwara-lanka-inquiries-${dateStamp}.csv`);
+    document.body.appendChild(link);
+    link.click();
+    document.body.removeChild(link);
+    URL.revokeObjectURL(url);
+  };
+
+  const isCoreCatalogMaterial = (slug: string): boolean => {
+    return MATERIALS.some((m) => m.slug === slug);
+  };
+
+  const startNewMaterial = () => {
+    setMaterialError('');
+    setConfirmDeleteMaterialSlug('');
+    setIsCreatingNewMaterial(true);
+
+    const blankRecord: MaterialAvailabilityRecord = {
+      id: '',
+      slug: '',
+      name: '',
+      category: 'Plantation Raw Material',
+      filterCategory: 'Coconut Husk & Fibre',
+      shortTagline: '',
+      description: '',
+      keyCharacteristics: [
+        'Sourced from the North Western Coconut Triangle in Kurunegala',
+        'Sorted and inspected prior to dispatch',
+      ],
+      commonApplications: [
+        'Commercial processing, agricultural, and wholesale B2B supply',
+      ],
+      availabilityStatus: 'in-stock',
+      supplyFormat: 'Compressed bales, bulk bags, or loose lorry loads',
+      moq: 'Custom trade lot upon inquiry',
+      leadTimeNote: 'Ready for scheduled dispatch from our Dambadeniya, Kurunegala yard.',
+      image: '/assets/images/bright_hero_husks_1796530132682.jpg',
+      imageAlt: '',
+      highlightBadge: 'Direct Plantation Supply',
+      published: true,
+    };
+
+    setEditingMaterial(blankRecord);
+    setMatName(blankRecord.name);
+    setMatCategory(blankRecord.category);
+    setMatFilterCategory(blankRecord.filterCategory);
+    setMatAvailabilityStatus(blankRecord.availabilityStatus);
+    setMatHighlightBadge(blankRecord.highlightBadge);
+    setMatImage(blankRecord.image);
+    setMatImageAlt(blankRecord.imageAlt);
+    setMatShortTagline(blankRecord.shortTagline);
+    setMatDescription(blankRecord.description);
+    setMatKeyCharacteristicsText(blankRecord.keyCharacteristics.join('\n'));
+    setMatCommonApplicationsText(blankRecord.commonApplications.join('\n'));
+    setMatSupplyFormat(blankRecord.supplyFormat);
+    setMatMoq(blankRecord.moq);
+    setMatLeadTimeNote(blankRecord.leadTimeNote);
+    setMatPublished(blankRecord.published);
+  };
+
+  const openMaterialEditor = (mat: MaterialAvailabilityRecord) => {
+    setMaterialError('');
+    setConfirmDeleteMaterialSlug('');
+    setIsCreatingNewMaterial(false);
+    setEditingMaterial(mat);
+
+    setMatName(mat.name);
+    setMatCategory(mat.category);
+    setMatFilterCategory(mat.filterCategory || 'Coconut Husk & Fibre');
+    setMatAvailabilityStatus(mat.availabilityStatus);
+    setMatHighlightBadge(mat.highlightBadge || 'Direct Plantation Supply');
+    setMatImage(mat.image || '/assets/images/bright_hero_husks_1796530132682.jpg');
+    setMatImageAlt(mat.imageAlt || mat.name);
+    setMatShortTagline(mat.shortTagline || '');
+    setMatDescription(mat.description || '');
+    setMatKeyCharacteristicsText((mat.keyCharacteristics || []).join('\n'));
+    setMatCommonApplicationsText((mat.commonApplications || []).join('\n'));
+    setMatSupplyFormat(mat.supplyFormat);
+    setMatMoq(mat.moq);
+    setMatLeadTimeNote(mat.leadTimeNote);
+    setMatPublished(mat.published);
+  };
+
+  const closeMaterialEditor = () => {
+    setEditingMaterial(null);
+    setIsCreatingNewMaterial(false);
+    setMaterialError('');
+  };
+
+  const onMaterialPhotoFileSelected = async (
+    event: React.ChangeEvent<HTMLInputElement>
+  ) => {
+    const file = event.target.files?.[0];
+    if (!file) return;
+
+    setUploadingPhoto(true);
+    setMaterialError('');
+    try {
+      const uploaded = await firebase.uploadImageToR2(file, 'materials');
+      setMatImage(uploaded.url);
+    } catch (err) {
+      setMaterialError(
+        err instanceof Error ? err.message : 'Could not upload the selected image.'
+      );
+    } finally {
+      setUploadingPhoto(false);
+      event.target.value = '';
+    }
+  };
+
+  const saveMaterial = async () => {
+    const target = editingMaterial;
+    if (!target) return;
+
+    setMaterialError('');
+    const computedSlug =
+      isCreatingNewMaterial || !target.slug
+        ? slugifyMaterialName(matName || 'custom-material')
+        : target.slug;
+
+    if (!computedSlug) {
+      setMaterialError('Please enter a valid material name.');
+      return;
+    }
+
+    setSavingMaterialSlug(computedSlug);
+    try {
+      const keyCharacteristics = parseMultilineList(matKeyCharacteristicsText);
+      const commonApplications = parseMultilineList(matCommonApplicationsText);
+
+      await firebase.saveMaterialAvailability({
+        id: computedSlug,
+        slug: computedSlug,
+        name: matName,
+        category: matCategory,
+        filterCategory: matFilterCategory,
+        shortTagline: matShortTagline,
+        description: matDescription,
+        keyCharacteristics:
+          keyCharacteristics.length > 0
+            ? keyCharacteristics
+            : ['Sourced from the North Western Coconut Triangle in Kurunegala'],
+        commonApplications:
+          commonApplications.length > 0
+            ? commonApplications
+            : ['Commercial processing, agricultural, and wholesale B2B supply'],
+        availabilityStatus: matAvailabilityStatus,
+        supplyFormat: matSupplyFormat,
+        moq: matMoq,
+        leadTimeNote: matLeadTimeNote,
+        image: matImage,
+        imageAlt: matImageAlt || matName,
+        highlightBadge: matHighlightBadge || 'Direct Plantation Supply',
+        published: matPublished,
+      });
+      setSavedMaterialSlug(computedSlug);
+      setEditingMaterial(null);
+      setIsCreatingNewMaterial(false);
+      window.setTimeout(() => {
+        setSavedMaterialSlug((curr) => (curr === computedSlug ? '' : curr));
+      }, 3000);
+    } catch (err) {
+      setMaterialError(
+        err instanceof Error ? err.message : 'Unable to save material availability.'
+      );
+    } finally {
+      setSavingMaterialSlug('');
+    }
+  };
+
+  const confirmDeleteMaterial = async (slug: string) => {
+    setSavingMaterialSlug(slug);
+    try {
+      await firebase.deleteMaterialAvailability(slug);
+      setConfirmDeleteMaterialSlug('');
+      if (editingMaterial?.slug === slug) {
+        setEditingMaterial(null);
+      }
+    } catch (err) {
+      setMaterialError(err instanceof Error ? err.message : 'Unable to delete material.');
+    } finally {
+      setSavingMaterialSlug('');
+    }
+  };
+
+  const syncAllMaterialsToFirestore = async () => {
+    setSyncingAllMaterials(true);
+    setMaterialError('');
+    try {
+      await firebase.publishAllMaterialsToFirestore(materials);
+    } catch (err) {
+      setMaterialError(
+        err instanceof Error ? err.message : 'Unable to sync catalog materials.'
+      );
+    } finally {
+      setSyncingAllMaterials(false);
+    }
+  };
+
+  const isSlotCustomized = (slotId: string): boolean => {
+    return Boolean(firebase.siteImages[slotId]);
+  };
+
+  const getSlotLiveImage = (slot: SiteImageSlotDefinition): string => {
+    return firebase.getSectionSlotImage(slot.slotId, slot.defaultImage);
+  };
+
+  const getSlotLiveAlt = (slot: SiteImageSlotDefinition): string => {
+    return firebase.getSectionSlotAlt(slot.slotId, slot.title);
+  };
+
+  const getSlotLiveText = (slot: SiteImageSlotDefinition): string => {
+    return firebase.getSectionSlotText(slot.slotId, slot.defaultContentText || '');
+  };
+
+  const openImageSlotEditor = (slot: SiteImageSlotDefinition) => {
+    setImageSlotError('');
+    setEditingImageSlot(slot);
+    setSlotImageUrl(getSlotLiveImage(slot));
+    setSlotImageAlt(getSlotLiveAlt(slot));
+    setSlotContentText(getSlotLiveText(slot));
+  };
+
+  const closeImageSlotEditor = () => {
+    setEditingImageSlot(null);
+    setImageSlotError('');
+  };
+
+  const onSectionSlotFileSelected = async (
+    event: React.ChangeEvent<HTMLInputElement>
+  ) => {
+    const file = event.target.files?.[0];
+    if (!file) return;
+
+    setUploadingPhoto(true);
+    setImageSlotError('');
+    try {
+      const uploaded = await firebase.uploadImageToR2(file, 'site-sections');
+      setSlotImageUrl(uploaded.url);
+    } catch (err) {
+      setImageSlotError(
+        err instanceof Error ? err.message : 'Could not upload the selected image.'
+      );
+    } finally {
+      setUploadingPhoto(false);
+      event.target.value = '';
+    }
+  };
+
+  const saveImageSlot = async () => {
+    const slot = editingImageSlot;
+    if (!slot) return;
+
+    setImageSlotError('');
+    setSavingImageSlotId(slot.slotId);
+    try {
+      await firebase.saveSiteSectionImage({
+        slotId: slot.slotId,
+        page: slot.page,
+        section: slot.section,
+        title: slot.title,
+        imageUrl: slotImageUrl,
+        imageAlt: slotImageAlt || slot.title,
+        contentText: slotContentText,
+        allowEmptyImage: slot.allowEmptyImage,
+      });
+      setSavedImageSlotId(slot.slotId);
+      setEditingImageSlot(null);
+      window.setTimeout(() => {
+        setSavedImageSlotId((curr) => (curr === slot.slotId ? '' : curr));
+      }, 3000);
+    } catch (err) {
+      setImageSlotError(
+        err instanceof Error ? err.message : 'Unable to save section photo.'
+      );
+    } finally {
+      setSavingImageSlotId('');
+    }
+  };
+
+  const resetImageSlot = async (slot: SiteImageSlotDefinition) => {
+    setImageSlotError('');
+    setSavingImageSlotId(slot.slotId);
+    try {
+      await firebase.resetSiteSectionImage(slot.slotId);
+      if (editingImageSlot?.slotId === slot.slotId) {
+        setEditingImageSlot(null);
+      }
+    } catch (err) {
+      setImageSlotError(
+        err instanceof Error ? err.message : 'Unable to reset section photo.'
+      );
+    } finally {
+      setSavingImageSlotId('');
+    }
+  };
+
+  const onSupplyUpdatePhotoFileSelected = async (
+    event: React.ChangeEvent<HTMLInputElement>
+  ) => {
+    const file = event.target.files?.[0];
+    if (!file) return;
+
+    setUploadingPhoto(true);
+    setUpdateError('');
+    try {
+      const uploaded = await firebase.uploadImageToR2(file, 'supply-updates');
+      setUpdImage(uploaded.url);
+    } catch (err) {
+      setUpdateError(
+        err instanceof Error ? err.message : 'Could not upload the selected image.'
+      );
+    } finally {
+      setUploadingPhoto(false);
+      event.target.value = '';
+    }
+  };
+
+  const createSupplyNotice = async (e: React.FormEvent) => {
+    e.preventDefault();
+    setUpdateError('');
+    setUpdateSuccess('');
+
+    setCreatingUpdate(true);
+    try {
+      await firebase.createSupplyUpdate({
+        title: updTitle,
+        category: updCategory,
+        summary: updSummary,
+        availabilityNote: updAvailabilityNote,
+        image: updImage,
+        imageAlt: updImageAlt || updTitle,
+        published: updPublished,
+      });
+      setUpdTitle('');
+      setUpdCategory('Raw Coconut Husks');
+      setUpdSummary('');
+      setUpdAvailabilityNote('');
+      setUpdImage('');
+      setUpdImageAlt('');
+      setUpdPublished(true);
+      setUpdateSuccess('Notice published to live catalog.');
+      window.setTimeout(() => setUpdateSuccess(''), 4000);
+    } catch (err) {
+      setUpdateError(
+        err instanceof Error ? err.message : 'Unable to publish supply notice.'
+      );
+    } finally {
+      setCreatingUpdate(false);
+    }
+  };
+
+  const toggleUpdatePublished = async (notice: SupplyUpdateRecord) => {
+    await firebase.updateSupplyUpdate(notice.id, { published: !notice.published });
+  };
+
+  const deleteSupplyNotice = async (noticeId: string) => {
+    await firebase.deleteSupplyUpdate(noticeId);
+  };
+
+  const getStatusLabel = (status: InquiryStatus): string => {
+    return INQUIRY_STATUS_OPTIONS.find((o) => o.value === status)?.label || status;
+  };
+
+  const getStatusBadgeClass = (status: InquiryStatus): string => {
+    return (
+      INQUIRY_STATUS_OPTIONS.find((o) => o.value === status)?.badgeClass ||
+      'bg-[#EFE8DC] text-[#10281E] border-[#10281E]/15'
+    );
+  };
+
+  const getStatusDotClass = (status: InquiryStatus): string => {
+    return INQUIRY_STATUS_OPTIONS.find((o) => o.value === status)?.dotClass || 'bg-[#10281E]';
+  };
+
+  const getStockLabel = (status: MaterialStockStatus): string => {
+    return MATERIAL_STOCK_OPTIONS.find((o) => o.value === status)?.label || status;
+  };
+
+  const getStockBadgeClass = (status: MaterialStockStatus): string => {
+    return (
+      MATERIAL_STOCK_OPTIONS.find((o) => o.value === status)?.badgeClass ||
+      'bg-[#E5EFE8] text-[#10281E] border-[#10281E]/20'
+    );
+  };
+
+  const formatDate = (iso?: string, showTime = false): string => {
+    if (!iso) return 'Just now';
+    try {
+      const date = new Date(iso);
+      if (showTime) {
+        return date.toLocaleString('en-LK', {
+          year: 'numeric',
+          month: 'short',
+          day: 'numeric',
+          hour: '2-digit',
+          minute: '2-digit',
+        });
+      }
+      return date.toLocaleDateString('en-LK', {
+        year: 'numeric',
+        month: 'short',
+        day: 'numeric',
+      });
+    } catch {
+      return iso;
+    }
+  };
+
+  const buildBuyerWhatsAppReply = (item: AdminInquiryRecord): string => {
+    const digits = (item.phoneWhatsApp || '').replace(/[^0-9]/g, '');
+    const targetPhone = digits.length >= 9 ? digits : BUSINESS_INFO.phones[0].whatsapp;
+    const msg = [
+      `Hello ${item.fullName},`,
+      '',
+      `Thank you for your quotation inquiry [${item.referenceCode}] with ${BUSINESS_INFO.companyName} regarding: ${item.productsInterested.join(', ')}.`,
+      '',
+      'We have reviewed your specifications in our Dambadeniya, Kurunegala yard and would like to share our current availability and pricing details.',
+    ].join('\n');
+    return `https://wa.me/${targetPhone}?text=${encodeURIComponent(msg)}`;
+  };
+
+  const buildBuyerEmailReply = (item: AdminInquiryRecord): string => {
+    const subject = `[${item.referenceCode}] Quotation Response - ${BUSINESS_INFO.companyName}`;
+    const body = [
+      `Dear ${item.fullName},`,
+      '',
+      `Thank you for contacting ${BUSINESS_INFO.companyName} regarding ${item.productsInterested.join(', ')}.`,
+      `Reference Code: ${item.referenceCode}`,
+      `Requested Quantity: ${item.requiredQuantity || 'To be confirmed'}`,
+      `Delivery / Collection: ${item.deliveryDestination || 'To be confirmed'}`,
+      '',
+      'Please find our supply quotation and dispatch lead-time details below:',
+      '',
+      '',
+      'Best regards,',
+      BUSINESS_INFO.companyName,
+      BUSINESS_INFO.fullAddress,
+      `${BUSINESS_INFO.phones[0].display} / ${BUSINESS_INFO.phones[1].display}`,
+    ].join('\n');
+    return `mailto:${item.email}?subject=${encodeURIComponent(subject)}&body=${encodeURIComponent(body)}`;
+  };
+
+  return (
+    <main className="min-h-screen bg-[#F4EFE6] text-[#1C2A21] pb-20">
+      {/* DEDICATED ADMIN TOP BAR */}
+      <header className="sticky top-0 z-40 bg-[#0D2118] text-[#F9F6F0] border-b border-white/10 shadow-md">
+        <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 h-16 sm:h-18 flex items-center justify-between gap-4">
+          <div className="flex items-center gap-3.5">
+            <div className="w-10 h-10 rounded-xl bg-[#10281E] border border-[#D49A45]/40 flex items-center justify-center overflow-hidden">
+              <img
+                src="/assets/logo/sanduwara-emblem.svg"
+                alt="Sanduwara Lanka Emblem"
+                className="w-full h-full object-cover"
+              />
+            </div>
+            <div>
+              <div className="flex items-center gap-2">
+                <span className="font-display font-semibold text-base sm:text-lg text-white">
+                  Sanduwara Lanka
+                </span>
+                <span className="px-2 py-0.5 rounded-md bg-[#D49A45] text-[#0D2118] text-[10px] font-bold uppercase tracking-wider">
+                  Admin Console
+                </span>
+              </div>
+              <p className="text-[11px] text-[#EFE8DC]/70 hidden sm:block">
+                Operations, Quotation Inquiries &amp; Yard Availability · Dambadeniya,
+                Kurunegala
+              </p>
+            </div>
+          </div>
+
+          <div className="flex items-center gap-2.5">
+            <Link
+              to="/"
+              className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl bg-white/10 hover:bg-white/15 text-xs font-semibold text-[#EFE8DC] border border-white/15 transition-colors"
+            >
+              <MatIcon className="!w-4 !h-4 !text-[16px] text-[#D49A45]">
+                storefront
+              </MatIcon>
+              <span>View Live Website</span>
+            </Link>
+
+            {firebase.user && (
+              <button
+                type="button"
+                onClick={() => firebase.signOutUser()}
+                className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl bg-[#9E3B24]/25 hover:bg-[#9E3B24]/40 text-xs font-semibold text-[#F9F6F0] border border-[#9E3B24]/40 transition-colors"
+              >
+                <MatIcon className="!w-4 !h-4 !text-[16px]">logout</MatIcon>
+                <span className="hidden sm:inline">Sign Out</span>
+              </button>
+            )}
+          </div>
+        </div>
+      </header>
+
+      <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 pt-8">
+        {!firebase.authReady ? (
+          <div className="rounded-3xl bg-white border border-[#10281E]/10 p-12 text-center text-sm text-[#485E50] warm-card-shadow">
+            Verifying administrator credentials...
+          </div>
+        ) : !firebase.user ? (
+          /* ADMIN SIGN-IN GATE */
+          <div className="max-w-lg mx-auto my-12 rounded-3xl bg-white border border-[#10281E]/12 p-8 sm:p-10 text-center space-y-6 warm-card-shadow">
+            <div className="w-14 h-14 rounded-2xl bg-[#10281E] text-[#D49A45] flex items-center justify-center mx-auto shadow-sm">
+              <MatIcon className="!w-7 !h-7 !text-[28px]">admin_panel_settings</MatIcon>
+            </div>
+            <div className="space-y-2">
+              <span className="text-xs font-semibold uppercase tracking-[0.16em] text-[#8C5828]">
+                Authorized Access Only
+              </span>
+              <h1 className="text-2xl sm:text-3xl font-display font-semibold text-[#10281E]">
+                Operations &amp; Trade Desk Sign-In
+              </h1>
+              <p className="text-sm text-[#485E50] leading-relaxed">
+                Sign in with your authorized administrator Google account to manage buyer
+                quotation requests, update live material stock status, and publish yard
+                dispatch notices.
+              </p>
+            </div>
+
+            <button
+              type="button"
+              onClick={() => firebase.signInWithGoogle()}
+              className="w-full inline-flex items-center justify-center gap-2.5 px-6 py-4 rounded-xl bg-[#10281E] hover:bg-[#193B2D] text-[#F9F6F0] text-sm font-semibold transition-all shadow-sm"
+            >
+              <MatIcon className="!w-5 !h-5 !text-[20px] text-[#D49A45]">login</MatIcon>
+              <span>Sign In with Google Administrator Account</span>
+            </button>
+
+            <div className="pt-4 border-t border-[#10281E]/10 text-xs text-[#485E50]">
+              Looking to submit a buyer quotation request?{' '}
+              <Link to="/contact" className="font-semibold text-[#10281E] underline">
+                Go to Quotation Form
+              </Link>
+            </div>
+          </div>
+        ) : !firebase.isAdmin ? (
+          /* UNAUTHORIZED ACCOUNT NOTICE */
+          <div className="max-w-lg mx-auto my-12 rounded-3xl bg-white border border-[#9E3B24]/25 p-8 sm:p-10 text-center space-y-5 warm-card-shadow">
+            <div className="w-12 h-12 rounded-2xl bg-[#9E3B24]/12 text-[#9E3B24] flex items-center justify-center mx-auto">
+              <MatIcon className="!w-6 !h-6 !text-[24px]">gpp_bad</MatIcon>
+            </div>
+            <h1 className="text-2xl font-display font-semibold text-[#10281E]">
+              Administrator Permission Required
+            </h1>
+            <p className="text-sm text-[#485E50] leading-relaxed">
+              You are currently signed in as{' '}
+              <strong className="text-[#10281E]">{firebase.user.email}</strong>, which
+              does not have administrator privileges for the Sanduwara Lanka operations
+              console.
+            </p>
+            <div className="flex flex-wrap items-center justify-center gap-3 pt-2">
+              <Link
+                to="/inquiries"
+                className="inline-flex items-center gap-2 px-5 py-3 rounded-xl bg-[#10281E] text-[#F9F6F0] text-xs font-semibold"
+              >
+                <span>View My Buyer Inquiries</span>
+              </Link>
+              <button
+                type="button"
+                onClick={() => firebase.signOutUser()}
+                className="inline-flex items-center gap-2 px-5 py-3 rounded-xl border border-[#10281E]/20 text-[#10281E] text-xs font-semibold hover:bg-[#10281E]/5"
+              >
+                <span>Switch Google Account</span>
+              </button>
+            </div>
+          </div>
+        ) : (
+          /* FULL ADMIN DASHBOARD WORKSPACE */
+          <div className="space-y-8">
+            {/* KPI SUMMARY STRIP */}
+            <div className="grid grid-cols-2 lg:grid-cols-5 gap-4">
+              <div className="rounded-2xl bg-white border border-[#10281E]/10 p-5 warm-card-shadow">
+                <div className="flex items-center justify-between">
+                  <span className="text-xs font-semibold uppercase tracking-wider text-[#485E50]">
+                    Total Inquiries
+                  </span>
+                  <MatIcon className="!w-5 !h-5 !text-[20px] text-[#10281E]">
+                    inbox
+                  </MatIcon>
+                </div>
+                <p className="mt-2 text-3xl font-display font-bold text-[#10281E]">
+                  {metrics.totalInquiries}
+                </p>
+                <p className="mt-1 text-[11px] text-[#485E50]">
+                  All logged quotation requests
+                </p>
+              </div>
+
+              <div className="rounded-2xl bg-white border border-[#D49A45]/40 p-5 warm-card-shadow">
+                <div className="flex items-center justify-between">
+                  <span className="text-xs font-semibold uppercase tracking-wider text-[#8C5828]">
+                    New / Action Needed
+                  </span>
+                  <span className="w-2.5 h-2.5 rounded-full bg-[#D49A45] animate-pulse" />
+                </div>
+                <p className="mt-2 text-3xl font-display font-bold text-[#8C5828]">
+                  {metrics.newInquiries}
+                </p>
+                <p className="mt-1 text-[11px] text-[#485E50]">
+                  Awaiting initial review
+                </p>
+              </div>
+
+              <div className="rounded-2xl bg-white border border-[#10281E]/10 p-5 warm-card-shadow">
+                <div className="flex items-center justify-between">
+                  <span className="text-xs font-semibold uppercase tracking-wider text-[#485E50]">
+                    Under Review
+                  </span>
+                  <MatIcon className="!w-5 !h-5 !text-[20px] text-[#10281E]">
+                    pending_actions
+                  </MatIcon>
+                </div>
+                <p className="mt-2 text-3xl font-display font-bold text-[#10281E]">
+                  {metrics.reviewedInquiries}
+                </p>
+                <p className="mt-1 text-[11px] text-[#485E50]">
+                  Stock &amp; pricing check
+                </p>
+              </div>
+
+              <div className="rounded-2xl bg-white border border-[#10281E]/10 p-5 warm-card-shadow">
+                <div className="flex items-center justify-between">
+                  <span className="text-xs font-semibold uppercase tracking-wider text-[#1E8E5A]">
+                    Quotations Sent
+                  </span>
+                  <MatIcon className="!w-5 !h-5 !text-[20px] text-[#1E8E5A]">
+                    task_alt
+                  </MatIcon>
+                </div>
+                <p className="mt-2 text-3xl font-display font-bold text-[#10281E]">
+                  {metrics.quotedInquiries}
+                </p>
+                <p className="mt-1 text-[11px] text-[#485E50]">
+                  Active trade offers sent
+                </p>
+              </div>
+
+              <div className="col-span-2 lg:col-span-1 rounded-2xl bg-[#10281E] text-[#F9F6F0] p-5 warm-card-shadow">
+                <div className="flex items-center justify-between">
+                  <span className="text-xs font-semibold uppercase tracking-wider text-[#D49A45]">
+                    Yard Status
+                  </span>
+                  <MatIcon className="!w-5 !h-5 !text-[20px] text-[#D49A45]">
+                    inventory_2
+                  </MatIcon>
+                </div>
+                <p className="mt-2 text-2xl font-display font-bold text-white">
+                  {metrics.inStockMaterials} / {materials.length} Ready
+                </p>
+                <p className="mt-1 text-[11px] text-[#EFE8DC]/75">
+                  {metrics.activeUpdates} live dispatch notices
+                </p>
+              </div>
+            </div>
+
+            {/* WORKSPACE NAVIGATION TABS */}
+            <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4 border-b border-[#10281E]/12 pb-4">
+              <div className="flex flex-wrap items-center gap-2">
+                <button
+                  type="button"
+                  onClick={() => setActiveSection('inquiries')}
+                  className={`inline-flex items-center gap-2 px-4 py-2.5 rounded-xl text-xs sm:text-sm font-semibold transition-all ${
+                    activeSection === 'inquiries'
+                      ? 'bg-[#10281E] text-[#F9F6F0] shadow-sm'
+                      : 'bg-white text-[#1C2A21] border border-[#10281E]/12 hover:bg-[#10281E]/5'
+                  }`}
+                >
+                  <MatIcon className="!w-4 !h-4 !text-[17px]">request_quote</MatIcon>
+                  <span>Quotation Inquiries</span>
+                  <span className="ml-1 px-2 py-0.5 rounded-full text-[11px] bg-white/15">
+                    {inquiries.length}
+                  </span>
+                </button>
+
+                <button
+                  type="button"
+                  onClick={() => setActiveSection('availability')}
+                  className={`inline-flex items-center gap-2 px-4 py-2.5 rounded-xl text-xs sm:text-sm font-semibold transition-all ${
+                    activeSection === 'availability'
+                      ? 'bg-[#10281E] text-[#F9F6F0] shadow-sm'
+                      : 'bg-white text-[#1C2A21] border border-[#10281E]/12 hover:bg-[#10281E]/5'
+                  }`}
+                >
+                  <MatIcon className="!w-4 !h-4 !text-[17px]">inventory</MatIcon>
+                  <span>Materials &amp; Catalog</span>
+                  <span className="ml-1 px-2 py-0.5 rounded-full text-[11px] bg-black/10">
+                    {materials.length}
+                  </span>
+                </button>
+
+                <button
+                  type="button"
+                  onClick={() => setActiveSection('images')}
+                  className={`inline-flex items-center gap-2 px-4 py-2.5 rounded-xl text-xs sm:text-sm font-semibold transition-all ${
+                    activeSection === 'images'
+                      ? 'bg-[#10281E] text-[#F9F6F0] shadow-sm'
+                      : 'bg-white text-[#1C2A21] border border-[#10281E]/12 hover:bg-[#10281E]/5'
+                  }`}
+                >
+                  <MatIcon className="!w-4 !h-4 !text-[17px]">photo_library</MatIcon>
+                  <span>Site Photos &amp; Images</span>
+                </button>
+
+                <button
+                  type="button"
+                  onClick={() => setActiveSection('updates')}
+                  className={`inline-flex items-center gap-2 px-4 py-2.5 rounded-xl text-xs sm:text-sm font-semibold transition-all ${
+                    activeSection === 'updates'
+                      ? 'bg-[#10281E] text-[#F9F6F0] shadow-sm'
+                      : 'bg-white text-[#1C2A21] border border-[#10281E]/12 hover:bg-[#10281E]/5'
+                  }`}
+                >
+                  <MatIcon className="!w-4 !h-4 !text-[17px]">campaign</MatIcon>
+                  <span>Dispatch Notices</span>
+                  <span className="ml-1 px-2 py-0.5 rounded-full text-[11px] bg-black/10">
+                    {updates.length}
+                  </span>
+                </button>
+              </div>
+
+              <div className="flex items-center gap-2 text-xs text-[#485E50]">
+                <span>
+                  Signed in as{' '}
+                  <strong className="text-[#10281E]">{firebase.user.email}</strong>
+                </span>
+              </div>
+            </div>
+
+            {/* ============================================================== */}
+            {/* SECTION 1: QUOTATION INQUIRIES WORKSPACE */}
+            {/* ============================================================== */}
+            {activeSection === 'inquiries' && (
+              <div className="space-y-6">
+                {/* Filter, Search & Export Toolbar */}
+                <div className="rounded-2xl bg-white border border-[#10281E]/10 p-4 sm:p-5 warm-card-shadow flex flex-col lg:flex-row lg:items-center justify-between gap-4">
+                  <div className="flex flex-wrap items-center gap-2">
+                    {STATUS_FILTER_PILLS.map((pill) => (
+                      <button
+                        key={pill.value}
+                        type="button"
+                        onClick={() => setStatusFilter(pill.value)}
+                        className={`px-3 py-1.5 rounded-xl text-xs font-semibold transition-colors ${
+                          statusFilter === pill.value
+                            ? 'bg-[#10281E] text-[#F9F6F0]'
+                            : 'bg-[#F4EFE6] text-[#485E50] hover:text-[#10281E]'
+                        }`}
+                      >
+                        {pill.label}
+                      </button>
+                    ))}
+                  </div>
+
+                  <div className="flex flex-wrap items-center gap-2.5">
+                    {/* Search input */}
+                    <div className="relative flex-1 sm:w-64">
+                      <MatIcon className="!w-4 !h-4 !text-[16px] text-[#485E50] absolute left-3 top-1/2 -translate-y-1/2">
+                        search
+                      </MatIcon>
+                      <input
+                        type="search"
+                        value={searchQuery}
+                        onChange={(e) => setSearchQuery(e.target.value)}
+                        placeholder="Search ref, buyer, country..."
+                        className="w-full pl-9 pr-3 py-2 rounded-xl bg-[#F9F6F0] border border-[#10281E]/15 text-xs text-[#1C2A21] focus:outline-none focus:ring-2 focus:ring-[#10281E]"
+                      />
+                    </div>
+
+                    {/* Material filter */}
+                    <select
+                      aria-label="Filter by requested material"
+                      value={materialFilter}
+                      onChange={(e) => setMaterialFilter(e.target.value)}
+                      className="px-3 py-2 rounded-xl bg-[#F9F6F0] border border-[#10281E]/15 text-xs font-medium text-[#10281E] focus:outline-none focus:ring-2 focus:ring-[#10281E]"
+                    >
+                      <option value="all">All Materials</option>
+                      {materialFilterNames.map((matNameOpt) => (
+                        <option key={matNameOpt} value={matNameOpt}>
+                          {matNameOpt}
+                        </option>
+                      ))}
+                    </select>
+
+                    {/* Export CSV button */}
+                    <button
+                      type="button"
+                      onClick={exportCsv}
+                      disabled={filteredInquiries.length === 0}
+                      className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl bg-[#EFE8DC] hover:bg-[#10281E] text-[#10281E] hover:text-[#F9F6F0] disabled:opacity-50 text-xs font-semibold transition-colors"
+                    >
+                      <MatIcon className="!w-4 !h-4 !text-[16px]">download</MatIcon>
+                      <span>Export CSV</span>
+                    </button>
+
+                    <button
+                      type="button"
+                      onClick={refreshAll}
+                      className="inline-flex items-center justify-center p-2 rounded-xl border border-[#10281E]/15 text-[#10281E] hover:bg-[#10281E]/5 transition-colors"
+                      title="Refresh inquiries"
+                    >
+                      <MatIcon className="!w-4 !h-4 !text-[17px]">refresh</MatIcon>
+                    </button>
+                  </div>
+                </div>
+
+                {/* Master-Detail Split Grid */}
+                {loadingData ? (
+                  <div className="rounded-3xl bg-white border border-[#10281E]/10 p-12 text-center text-sm text-[#485E50]">
+                    Loading buyer quotation inquiries...
+                  </div>
+                ) : filteredInquiries.length === 0 ? (
+                  <div className="rounded-3xl bg-white border border-[#10281E]/10 p-12 text-center space-y-3 warm-card-shadow">
+                    <MatIcon className="!w-8 !h-8 !text-[32px] text-[#8C5828] mx-auto">
+                      inbox
+                    </MatIcon>
+                    <h2 className="text-lg font-display font-semibold text-[#10281E]">
+                      No Matching Quotation Inquiries
+                    </h2>
+                    <p className="text-xs sm:text-sm text-[#485E50] max-w-md mx-auto">
+                      Try clearing your search or status filter, or submit a test
+                      quotation inquiry from the Contact page.
+                    </p>
+                    {(statusFilter !== 'all' ||
+                      searchQuery !== '' ||
+                      materialFilter !== 'all') && (
+                      <button
+                        type="button"
+                        onClick={clearFilters}
+                        className="inline-flex items-center gap-1.5 px-4 py-2 rounded-xl bg-[#10281E] text-[#F9F6F0] text-xs font-semibold"
+                      >
+                        <span>Reset All Filters</span>
+                      </button>
+                    )}
+                  </div>
+                ) : (
+                  <div className="grid grid-cols-1 lg:grid-cols-12 gap-6 items-start">
+                    {/* Left List Column */}
+                    <div className="lg:col-span-5 space-y-3 max-h-[750px] overflow-y-auto pr-1">
+                      {filteredInquiries.map((item) => (
+                        <button
+                          key={item.id}
+                          type="button"
+                          onClick={() => {
+                            setSelectedInquiryId(item.id);
+                            setConfirmDeleteId('');
+                          }}
+                          className={`w-full text-left rounded-2xl p-4 border transition-all ${
+                            selectedInquiry?.id === item.id
+                              ? 'bg-[#10281E] text-[#F9F6F0] border-[#10281E] shadow-md'
+                              : 'bg-white text-[#1C2A21] border-[#10281E]/10 hover:border-[#10281E]/35'
+                          }`}
+                        >
+                          <div className="flex items-center justify-between gap-2">
+                            <span
+                              className={`px-2.5 py-0.5 rounded-md font-mono text-xs font-bold ${
+                                selectedInquiry?.id === item.id
+                                  ? 'bg-white/15 text-[#D49A45]'
+                                  : 'bg-[#EFE8DC] text-[#10281E]'
+                              }`}
+                            >
+                              {item.referenceCode}
+                            </span>
+
+                            <span
+                              className={`inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-full text-[11px] font-semibold border ${getStatusBadgeClass(
+                                item.status
+                              )}`}
+                            >
+                              <span
+                                className={`w-1.5 h-1.5 rounded-full ${getStatusDotClass(
+                                  item.status
+                                )}`}
+                              />
+                              {getStatusLabel(item.status)}
+                            </span>
+                          </div>
+
+                          <div className="mt-2.5 flex items-baseline justify-between gap-2">
+                            <h3
+                              className={`text-sm font-semibold truncate ${
+                                selectedInquiry?.id === item.id
+                                  ? 'text-white'
+                                  : 'text-[#10281E]'
+                              }`}
+                            >
+                              {item.fullName}
+                              {item.companyName && (
+                                <span className="font-normal opacity-80">
+                                  {' '}
+                                  · {item.companyName}
+                                </span>
+                              )}
+                            </h3>
+                            <span
+                              className={`text-[11px] shrink-0 ${
+                                selectedInquiry?.id === item.id
+                                  ? 'text-[#EFE8DC]/70'
+                                  : 'text-[#485E50]'
+                              }`}
+                            >
+                              {formatDate(item.createdAtIso)}
+                            </span>
+                          </div>
+
+                          <p
+                            className={`mt-1 text-xs truncate ${
+                              selectedInquiry?.id === item.id
+                                ? 'text-[#EFE8DC]/85'
+                                : 'text-[#8C5828] font-medium'
+                            }`}
+                          >
+                            {item.productsInterested.join(', ')}
+                          </p>
+                        </button>
+                      ))}
+                    </div>
+
+                    {/* Right Detail Inspector Panel */}
+                    <div className="lg:col-span-7">
+                      {selectedInquiry && (
+                        <div className="rounded-3xl bg-white border border-[#10281E]/12 p-6 sm:p-8 warm-card-shadow space-y-6">
+                          {/* Top Header & Status Pipeline */}
+                          <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4 border-b border-[#10281E]/10 pb-5">
+                            <div className="space-y-1">
+                              <div className="flex items-center gap-2.5">
+                                <span className="px-3 py-1 rounded-lg bg-[#EFE8DC] text-[#10281E] font-mono text-xs font-bold">
+                                  {selectedInquiry.referenceCode}
+                                </span>
+                                <span className="text-xs text-[#485E50]">
+                                  Submitted {formatDate(selectedInquiry.createdAtIso, true)}
+                                </span>
+                              </div>
+                              <h2 className="text-2xl font-display font-semibold text-[#10281E] pt-1">
+                                {selectedInquiry.fullName}
+                              </h2>
+                              <p className="text-xs sm:text-sm text-[#485E50]">
+                                {selectedInquiry.companyName ||
+                                  'Independent Trade Buyer'}{' '}
+                                · {selectedInquiry.countryRegion}
+                              </p>
+                            </div>
+
+                            {/* Status Pipeline Buttons */}
+                            <div className="flex flex-col items-start sm:items-end gap-1.5">
+                              <span className="text-[11px] font-semibold uppercase tracking-wider text-[#485E50]">
+                                Workflow Stage
+                              </span>
+                              <div className="flex flex-wrap items-center gap-1.5">
+                                {INQUIRY_STATUS_OPTIONS.map((opt) => (
+                                  <button
+                                    key={opt.value}
+                                    type="button"
+                                    disabled={updatingInquiryId === selectedInquiry.id}
+                                    onClick={() =>
+                                      setInquiryStatus(selectedInquiry.id, opt.value)
+                                    }
+                                    className={`px-2.5 py-1.5 rounded-lg text-xs font-semibold border transition-all ${
+                                      selectedInquiry.status === opt.value
+                                        ? 'bg-[#10281E] text-[#F9F6F0] border-[#10281E] shadow-sm'
+                                        : 'bg-[#F9F6F0] text-[#485E50] border-[#10281E]/12 hover:text-[#10281E]'
+                                    }`}
+                                  >
+                                    {opt.label}
+                                  </button>
+                                ))}
+                              </div>
+                            </div>
+                          </div>
+
+                          {/* Contact & Order Details Grid */}
+                          <div className="grid grid-cols-1 sm:grid-cols-2 gap-4 text-xs sm:text-sm">
+                            <div className="rounded-2xl bg-[#F9F6F0] p-4 border border-[#10281E]/8 space-y-1">
+                              <span className="text-xs text-[#485E50] font-medium block">
+                                Buyer Email
+                              </span>
+                              <a
+                                href={`mailto:${selectedInquiry.email}`}
+                                className="font-semibold text-[#10281E] hover:underline break-all"
+                              >
+                                {selectedInquiry.email}
+                              </a>
+                            </div>
+
+                            <div className="rounded-2xl bg-[#F9F6F0] p-4 border border-[#10281E]/8 space-y-1">
+                              <span className="text-xs text-[#485E50] font-medium block">
+                                Phone / WhatsApp
+                              </span>
+                              <a
+                                href={`tel:${selectedInquiry.phoneWhatsApp}`}
+                                className="font-semibold text-[#10281E] hover:underline"
+                              >
+                                {selectedInquiry.phoneWhatsApp}
+                              </a>
+                            </div>
+
+                            <div className="rounded-2xl bg-[#F9F6F0] p-4 border border-[#10281E]/8 space-y-1">
+                              <span className="text-xs text-[#485E50] font-medium block">
+                                Estimated Volume / Frequency
+                              </span>
+                              <p className="font-semibold text-[#10281E]">
+                                {selectedInquiry.requiredQuantity ||
+                                  'To be discussed on quotation'}
+                              </p>
+                            </div>
+
+                            <div className="rounded-2xl bg-[#F9F6F0] p-4 border border-[#10281E]/8 space-y-1">
+                              <span className="text-xs text-[#485E50] font-medium block">
+                                Delivery / Yard Collection
+                              </span>
+                              <p className="font-semibold text-[#10281E]">
+                                {selectedInquiry.deliveryDestination ||
+                                  'To be coordinated'}
+                              </p>
+                            </div>
+                          </div>
+
+                          {/* Requested Materials Pills */}
+                          <div className="space-y-2">
+                            <span className="text-xs font-semibold uppercase tracking-wider text-[#8C5828] block">
+                              Materials Requested
+                            </span>
+                            <div className="flex flex-wrap gap-2">
+                              {selectedInquiry.productsInterested.map((mat) => (
+                                <span
+                                  key={mat}
+                                  className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-[#E5EFE8] text-[#10281E] text-xs font-semibold border border-[#10281E]/15"
+                                >
+                                  <MatIcon className="!w-3.5 !h-3.5 !text-[14px] text-[#1E8E5A]">
+                                    check_circle
+                                  </MatIcon>
+                                  <span>{mat}</span>
+                                </span>
+                              ))}
+                            </div>
+                          </div>
+
+                          {/* Specifications / Buyer Message */}
+                          <div className="space-y-2">
+                            <span className="text-xs font-semibold uppercase tracking-wider text-[#8C5828] block">
+                              Grade, Moisture &amp; Packing Specifications
+                            </span>
+                            <div className="rounded-2xl bg-[#F9F6F0] border border-[#10281E]/10 p-5 text-sm text-[#1C2A21] leading-relaxed whitespace-pre-line">
+                              {selectedInquiry.messageSpecifications}
+                            </div>
+                          </div>
+
+                          {/* Direct Reply & Record Management Actions */}
+                          <div className="pt-4 border-t border-[#10281E]/10 flex flex-wrap items-center justify-between gap-3">
+                            <div className="flex flex-wrap items-center gap-2.5">
+                              <a
+                                href={buildBuyerWhatsAppReply(selectedInquiry)}
+                                target="_blank"
+                                rel="noopener noreferrer"
+                                className="inline-flex items-center gap-2 px-4 py-2.5 rounded-xl bg-[#1E8E5A] hover:bg-[#18774B] text-white text-xs font-semibold transition-colors shadow-sm"
+                              >
+                                <MatIcon className="!w-4 !h-4 !text-[16px]">chat</MatIcon>
+                                <span>Reply via WhatsApp</span>
+                              </a>
+
+                              <a
+                                href={buildBuyerEmailReply(selectedInquiry)}
+                                className="inline-flex items-center gap-2 px-4 py-2.5 rounded-xl bg-[#10281E] hover:bg-[#193B2D] text-[#F9F6F0] text-xs font-semibold transition-colors"
+                              >
+                                <MatIcon className="!w-4 !h-4 !text-[16px]">mail</MatIcon>
+                                <span>Send Email Quote</span>
+                              </a>
+
+                              <a
+                                href={`tel:${selectedInquiry.phoneWhatsApp}`}
+                                className="inline-flex items-center gap-1.5 px-3.5 py-2.5 rounded-xl border border-[#10281E]/20 text-[#10281E] text-xs font-semibold hover:bg-[#10281E]/5 transition-colors"
+                              >
+                                <MatIcon className="!w-4 !h-4 !text-[16px]">call</MatIcon>
+                                <span>Call Buyer</span>
+                              </a>
+                            </div>
+
+                            {/* Delete Inquiry Confirmation */}
+                            <div>
+                              {confirmDeleteId === selectedInquiry.id ? (
+                                <div className="inline-flex items-center gap-2 bg-red-50 border border-red-200 px-3 py-1.5 rounded-xl">
+                                  <span className="text-xs font-semibold text-red-800">
+                                    Delete record?
+                                  </span>
+                                  <button
+                                    type="button"
+                                    onClick={() =>
+                                      confirmDeleteInquiry(selectedInquiry.id)
+                                    }
+                                    className="px-2.5 py-1 rounded-lg bg-red-700 text-white text-xs font-semibold hover:bg-red-800"
+                                  >
+                                    Confirm
+                                  </button>
+                                  <button
+                                    type="button"
+                                    onClick={() => setConfirmDeleteId('')}
+                                    className="px-2 py-1 text-xs text-[#485E50] hover:text-[#10281E]"
+                                  >
+                                    Cancel
+                                  </button>
+                                </div>
+                              ) : (
+                                <button
+                                  type="button"
+                                  onClick={() => setConfirmDeleteId(selectedInquiry.id)}
+                                  className="inline-flex items-center gap-1.5 px-3 py-2 rounded-xl text-xs font-semibold text-[#9E3B24] hover:bg-[#9E3B24]/10 transition-colors"
+                                >
+                                  <MatIcon className="!w-4 !h-4 !text-[16px]">
+                                    delete_outline
+                                  </MatIcon>
+                                  <span>Remove</span>
+                                </button>
+                              )}
+                            </div>
+                          </div>
+                        </div>
+                      )}
+                    </div>
+                  </div>
+                )}
+              </div>
+            )}
+
+            {/* ============================================================== */}
+            {/* SECTION 2: MATERIALS, PHOTOS & CATALOG MANAGEMENT */}
+            {/* ============================================================== */}
+            {activeSection === 'availability' && (
+              <div className="space-y-6">
+                <div className="rounded-2xl bg-white border border-[#10281E]/10 p-5 sm:p-6 warm-card-shadow flex flex-col sm:flex-row sm:items-center justify-between gap-4">
+                  <div className="space-y-1">
+                    <h2 className="text-xl font-display font-semibold text-[#10281E]">
+                      Manage Products, Photos, Descriptions &amp; Stock Status
+                    </h2>
+                    <p className="text-xs sm:text-sm text-[#485E50]">
+                      Edit product photos, titles, descriptions, characteristics,
+                      packing/MOQ, or add brand-new supply materials to the live website.
+                    </p>
+                  </div>
+
+                  <div className="flex flex-wrap items-center gap-2.5 shrink-0">
+                    <button
+                      type="button"
+                      onClick={startNewMaterial}
+                      className="inline-flex items-center gap-2 px-4 py-2.5 rounded-xl bg-[#D49A45] hover:bg-[#DFAA5B] text-[#0D2118] text-xs font-semibold transition-colors shadow-sm"
+                    >
+                      <MatIcon className="!w-4 !h-4 !text-[16px]">add_circle</MatIcon>
+                      <span>Add New Material</span>
+                    </button>
+
+                    <button
+                      type="button"
+                      onClick={syncAllMaterialsToFirestore}
+                      disabled={syncingAllMaterials}
+                      className="inline-flex items-center gap-2 px-4 py-2.5 rounded-xl bg-[#10281E] hover:bg-[#193B2D] text-[#F9F6F0] text-xs font-semibold transition-colors"
+                    >
+                      <MatIcon className="!w-4 !h-4 !text-[16px]">cloud_upload</MatIcon>
+                      <span>
+                        {syncingAllMaterials
+                          ? 'Syncing Catalog...'
+                          : 'Sync All to Live Site'}
+                      </span>
+                    </button>
+                  </div>
+                </div>
+
+                {materialError && (
+                  <div className="rounded-xl bg-red-50 border border-red-200 p-4 text-xs text-red-800">
+                    {materialError}
+                  </div>
+                )}
+
+                {/* MATERIAL FULL EDITOR MODAL / DRAWER CARD */}
+                {editingMaterial && (
+                  <div className="rounded-3xl bg-white border-2 border-[#10281E] p-6 sm:p-8 warm-card-shadow space-y-6">
+                    <div className="flex items-center justify-between gap-4 border-b border-[#10281E]/10 pb-4">
+                      <div>
+                        <span className="text-xs font-semibold uppercase tracking-[0.16em] text-[#8C5828]">
+                          {isCreatingNewMaterial
+                            ? 'Create New Catalog Material'
+                            : 'Edit Catalog Material & Photo'}
+                        </span>
+                        <h3 className="text-xl sm:text-2xl font-display font-semibold text-[#10281E] mt-0.5">
+                          {isCreatingNewMaterial
+                            ? 'New Coconut / Coir Supply Item'
+                            : editingMaterial.name}
+                        </h3>
+                      </div>
+
+                      <button
+                        type="button"
+                        onClick={closeMaterialEditor}
+                        className="inline-flex items-center gap-1 px-3 py-1.5 rounded-xl border border-[#10281E]/15 text-xs font-semibold text-[#485E50] hover:text-[#10281E]"
+                      >
+                        <MatIcon className="!w-4 !h-4 !text-[16px]">close</MatIcon>
+                        <span>Close Editor</span>
+                      </button>
+                    </div>
+
+                    <div className="grid grid-cols-1 lg:grid-cols-12 gap-8">
+                      {/* Left Column: Photo Preview, Upload & Presets */}
+                      <div className="lg:col-span-5 space-y-4">
+                        <span className="block text-xs font-semibold uppercase tracking-wider text-[#10281E]">
+                          Material Photograph
+                        </span>
+
+                        <div className="relative aspect-[4/3] rounded-2xl overflow-hidden bg-[#10281E] border border-[#10281E]/15">
+                          <img
+                            src={matImage}
+                            alt={matImageAlt || matName}
+                            className="w-full h-full object-cover"
+                          />
+                          <div className="absolute inset-0 bg-gradient-to-t from-[#0D2118]/75 via-transparent to-transparent" />
+                          <span className="absolute top-3 left-3 px-3 py-1 rounded-full bg-[#10281E]/90 text-[#F9F6F0] text-[11px] font-semibold border border-[#D49A45]/40">
+                            {matHighlightBadge || 'Direct Plantation Supply'}
+                          </span>
+                        </div>
+
+                        {/* Device Photo Upload (Auto-compressed via HTML5 Canvas) */}
+                        <div className="rounded-2xl bg-[#F9F6F0] border border-[#10281E]/12 p-4 space-y-3">
+                          <div className="flex items-center justify-between gap-2">
+                            <span className="text-xs font-semibold text-[#10281E]">
+                              Upload Photo from Device
+                            </span>
+                            {uploadingPhoto && (
+                              <span className="text-[11px] text-[#8C5828] font-medium">
+                                Optimizing photo...
+                              </span>
+                            )}
+                          </div>
+                          <input
+                            type="file"
+                            accept="image/jpeg,image/png,image/webp"
+                            onChange={onMaterialPhotoFileSelected}
+                            className="block w-full text-xs text-[#485E50] file:mr-3 file:py-2 file:px-3.5 file:rounded-xl file:border-0 file:text-xs file:font-semibold file:bg-[#10281E] file:text-[#F9F6F0] hover:file:bg-[#193B2D] file:cursor-pointer"
+                          />
+                          <p className="text-[11px] text-[#485E50]">
+                            Photos are compressed in your browser and uploaded directly to
+                            your Cloudflare R2 bucket.
+                          </p>
+                        </div>
+
+                        {/* Built-in Yard Photo Presets */}
+                        <div className="space-y-2">
+                          <span className="block text-xs font-semibold text-[#485E50]">
+                            Or Choose a Built-In Yard Photo:
+                          </span>
+                          <div className="grid grid-cols-3 gap-2">
+                            {SITE_ASSET_IMAGE_PRESETS.map((preset) => (
+                              <button
+                                key={preset.url}
+                                type="button"
+                                onClick={() => setMatImage(preset.url)}
+                                className={`group relative aspect-[4/3] rounded-xl overflow-hidden border-2 transition-all ${
+                                  matImage === preset.url
+                                    ? 'border-[#D49A45] ring-2 ring-[#10281E]'
+                                    : 'border-transparent opacity-80 hover:opacity-100'
+                                }`}
+                                title={preset.label}
+                              >
+                                <img
+                                  src={preset.url}
+                                  alt={preset.label}
+                                  className="w-full h-full object-cover"
+                                />
+                              </button>
+                            ))}
+                          </div>
+                        </div>
+
+                        {/* Direct Image URL or Data URL */}
+                        <div>
+                          <label className="block text-xs font-semibold text-[#485E50] mb-1">
+                            Image URL / Path
+                          </label>
+                          <input
+                            type="text"
+                            value={matImage}
+                            onChange={(e) => setMatImage(e.target.value)}
+                            placeholder="/assets/images/... or https://..."
+                            className="w-full px-3 py-2 rounded-xl bg-[#F9F6F0] border border-[#10281E]/15 text-xs text-[#1C2A21]"
+                          />
+                        </div>
+
+                        <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                          <div>
+                            <label className="block text-xs font-semibold text-[#485E50] mb-1">
+                              Top Photo Badge
+                            </label>
+                            <input
+                              type="text"
+                              value={matHighlightBadge}
+                              onChange={(e) => setMatHighlightBadge(e.target.value)}
+                              placeholder="e.g. Sun-Dried & Graded"
+                              className="w-full px-3 py-2 rounded-xl bg-[#F9F6F0] border border-[#10281E]/15 text-xs text-[#1C2A21]"
+                            />
+                          </div>
+                          <div>
+                            <label className="block text-xs font-semibold text-[#485E50] mb-1">
+                              Image Alt Description
+                            </label>
+                            <input
+                              type="text"
+                              value={matImageAlt}
+                              onChange={(e) => setMatImageAlt(e.target.value)}
+                              placeholder="Accessible photo description"
+                              className="w-full px-3 py-2 rounded-xl bg-[#F9F6F0] border border-[#10281E]/15 text-xs text-[#1C2A21]"
+                            />
+                          </div>
+                        </div>
+                      </div>
+
+                      {/* Right Column: Product Copy, Characteristics & Stock Details */}
+                      <div className="lg:col-span-7 space-y-4">
+                        <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
+                          <div>
+                            <label className="block text-xs font-semibold text-[#10281E] mb-1">
+                              Material Name *
+                            </label>
+                            <input
+                              type="text"
+                              value={matName}
+                              onChange={(e) => setMatName(e.target.value)}
+                              placeholder="e.g. Raw Coconut Husks"
+                              className="w-full px-3.5 py-2.5 rounded-xl bg-[#F9F6F0] border border-[#10281E]/15 text-xs sm:text-sm font-semibold text-[#10281E]"
+                            />
+                          </div>
+
+                          <div>
+                            <label className="block text-xs font-semibold text-[#10281E] mb-1">
+                              Subtitle / Category Label *
+                            </label>
+                            <input
+                              type="text"
+                              value={matCategory}
+                              onChange={(e) => setMatCategory(e.target.value)}
+                              placeholder="e.g. Extracted Natural Fibre"
+                              className="w-full px-3.5 py-2.5 rounded-xl bg-[#F9F6F0] border border-[#10281E]/15 text-xs sm:text-sm text-[#1C2A21]"
+                            />
+                          </div>
+                        </div>
+
+                        <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
+                          <div>
+                            <label className="block text-xs font-semibold text-[#10281E] mb-1">
+                              Catalog Filter Tab *
+                            </label>
+                            <select
+                              value={matFilterCategory}
+                              onChange={(e) =>
+                                setMatFilterCategory(
+                                  e.target.value as Exclude<MaterialFilterCategory, 'All'>
+                                )
+                              }
+                              className="w-full px-3.5 py-2.5 rounded-xl bg-[#F9F6F0] border border-[#10281E]/15 text-xs sm:text-sm font-semibold text-[#10281E]"
+                            >
+                              {MATERIAL_FILTER_CATEGORY_OPTIONS.map((cat) => (
+                                <option key={cat} value={cat}>
+                                  {cat}
+                                </option>
+                              ))}
+                            </select>
+                          </div>
+
+                          <div>
+                            <label className="block text-xs font-semibold text-[#10281E] mb-1">
+                              Live Stock Status *
+                            </label>
+                            <select
+                              value={matAvailabilityStatus}
+                              onChange={(e) =>
+                                setMatAvailabilityStatus(
+                                  e.target.value as MaterialStockStatus
+                                )
+                              }
+                              className="w-full px-3.5 py-2.5 rounded-xl bg-[#F9F6F0] border border-[#10281E]/15 text-xs sm:text-sm font-semibold text-[#10281E]"
+                            >
+                              {MATERIAL_STOCK_OPTIONS.map((opt) => (
+                                <option key={opt.value} value={opt.value}>
+                                  {opt.label}
+                                </option>
+                              ))}
+                            </select>
+                          </div>
+                        </div>
+
+                        <div>
+                          <label className="block text-xs font-semibold text-[#10281E] mb-1">
+                            Short Card Summary / Tagline * (Shown on Home Page cards)
+                          </label>
+                          <input
+                            type="text"
+                            value={matShortTagline}
+                            onChange={(e) => setMatShortTagline(e.target.value)}
+                            placeholder="1-sentence summary of this coconut/coir material..."
+                            className="w-full px-3.5 py-2.5 rounded-xl bg-[#F9F6F0] border border-[#10281E]/15 text-xs sm:text-sm text-[#1C2A21]"
+                          />
+                        </div>
+
+                        <div>
+                          <label className="block text-xs font-semibold text-[#10281E] mb-1">
+                            Full Material Description * (Shown on Products Page)
+                          </label>
+                          <textarea
+                            rows={3}
+                            value={matDescription}
+                            onChange={(e) => setMatDescription(e.target.value)}
+                            placeholder="Detailed overview of sourcing, grading, moisture, and buyer suitability..."
+                            className="w-full px-3.5 py-2.5 rounded-xl bg-[#F9F6F0] border border-[#10281E]/15 text-xs sm:text-sm text-[#1C2A21]"
+                          />
+                        </div>
+
+                        <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
+                          <div>
+                            <label className="block text-xs font-semibold text-[#10281E] mb-1">
+                              Key Characteristics (One bullet per line)
+                            </label>
+                            <textarea
+                              rows={4}
+                              value={matKeyCharacteristicsText}
+                              onChange={(e) =>
+                                setMatKeyCharacteristicsText(e.target.value)
+                              }
+                              placeholder="Matured brown husks&#10;Sun-dried and screened..."
+                              className="w-full px-3 py-2 rounded-xl bg-[#F9F6F0] border border-[#10281E]/15 text-xs text-[#1C2A21]"
+                            />
+                          </div>
+
+                          <div>
+                            <label className="block text-xs font-semibold text-[#10281E] mb-1">
+                              Common Applications (One bullet per line)
+                            </label>
+                            <textarea
+                              rows={4}
+                              value={matCommonApplicationsText}
+                              onChange={(e) =>
+                                setMatCommonApplicationsText(e.target.value)
+                              }
+                              placeholder="Coir fibre extraction mills&#10;Horticultural substrate..."
+                              className="w-full px-3 py-2 rounded-xl bg-[#F9F6F0] border border-[#10281E]/15 text-xs text-[#1C2A21]"
+                            />
+                          </div>
+                        </div>
+
+                        <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
+                          <div>
+                            <label className="block text-xs font-semibold text-[#10281E] mb-1">
+                              Packing &amp; Supply Format *
+                            </label>
+                            <input
+                              type="text"
+                              value={matSupplyFormat}
+                              onChange={(e) => setMatSupplyFormat(e.target.value)}
+                              className="w-full px-3.5 py-2 rounded-xl bg-[#F9F6F0] border border-[#10281E]/15 text-xs text-[#1C2A21]"
+                            />
+                          </div>
+
+                          <div>
+                            <label className="block text-xs font-semibold text-[#10281E] mb-1">
+                              Order Volume / MOQ *
+                            </label>
+                            <input
+                              type="text"
+                              value={matMoq}
+                              onChange={(e) => setMatMoq(e.target.value)}
+                              className="w-full px-3.5 py-2 rounded-xl bg-[#F9F6F0] border border-[#10281E]/15 text-xs text-[#1C2A21]"
+                            />
+                          </div>
+                        </div>
+
+                        <div>
+                          <label className="block text-xs font-semibold text-[#10281E] mb-1">
+                            Yard Dispatch / Lead-Time Note
+                          </label>
+                          <input
+                            type="text"
+                            value={matLeadTimeNote}
+                            onChange={(e) => setMatLeadTimeNote(e.target.value)}
+                            placeholder="Optional live yard note displayed on product card..."
+                            className="w-full px-3.5 py-2 rounded-xl bg-[#F9F6F0] border border-[#10281E]/15 text-xs text-[#1C2A21]"
+                          />
+                        </div>
+
+                        <div className="pt-2 flex flex-wrap items-center justify-between gap-4 border-t border-[#10281E]/10">
+                          <label className="inline-flex items-center gap-2 text-xs font-semibold text-[#10281E] cursor-pointer">
+                            <input
+                              type="checkbox"
+                              checked={matPublished}
+                              onChange={(e) => setMatPublished(e.target.checked)}
+                              className="rounded border-[#10281E]/30 text-[#10281E] focus:ring-[#10281E]"
+                            />
+                            <span>Visible on public catalog &amp; home page</span>
+                          </label>
+
+                          <div className="flex items-center gap-2.5">
+                            <button
+                              type="button"
+                              onClick={closeMaterialEditor}
+                              className="px-4 py-2.5 rounded-xl border border-[#10281E]/15 text-xs font-semibold text-[#485E50] hover:text-[#10281E]"
+                            >
+                              Cancel
+                            </button>
+                            <button
+                              type="button"
+                              onClick={saveMaterial}
+                              disabled={savingMaterialSlug !== '' || uploadingPhoto}
+                              className="inline-flex items-center gap-2 px-6 py-2.5 rounded-xl bg-[#10281E] hover:bg-[#193B2D] text-[#F9F6F0] text-xs font-semibold transition-colors shadow-sm"
+                            >
+                              <MatIcon className="!w-4 !h-4 !text-[16px]">save</MatIcon>
+                              <span>
+                                {savingMaterialSlug
+                                  ? 'Publishing to Site...'
+                                  : 'Save & Publish Material'}
+                              </span>
+                            </button>
+                          </div>
+                        </div>
+                      </div>
+                    </div>
+                  </div>
+                )}
+
+                {/* CATALOG MATERIAL CARDS GRID */}
+                <div className="grid grid-cols-1 md:grid-cols-2 gap-6">
+                  {materials.map((mat) => (
+                    <div
+                      key={mat.slug}
+                      className="rounded-3xl bg-white border border-[#10281E]/12 overflow-hidden warm-card-shadow flex flex-col justify-between"
+                    >
+                      <div>
+                        {/* Card Top Photo Banner */}
+                        <div className="relative h-48 bg-[#10281E] overflow-hidden">
+                          <img
+                            src={mat.image}
+                            alt={mat.imageAlt || mat.name}
+                            className="w-full h-full object-cover"
+                          />
+                          <div className="absolute inset-0 bg-gradient-to-t from-[#0D2118]/85 via-[#0D2118]/25 to-transparent" />
+
+                          <div className="absolute top-3.5 left-3.5 flex flex-wrap items-center gap-2">
+                            <span className="px-3 py-1 rounded-full bg-[#10281E]/90 text-[#F9F6F0] text-[11px] font-semibold border border-[#D49A45]/40">
+                              {mat.highlightBadge}
+                            </span>
+                            <span
+                              className={`px-2.5 py-0.5 rounded-full text-[11px] font-semibold border ${getStockBadgeClass(
+                                mat.availabilityStatus
+                              )}`}
+                            >
+                              {getStockLabel(mat.availabilityStatus)}
+                            </span>
+                          </div>
+
+                          <div className="absolute bottom-3.5 left-4 right-4 flex items-end justify-between gap-2">
+                            <div>
+                              <span className="text-[10px] font-semibold uppercase tracking-[0.15em] text-[#D49A45] block">
+                                {mat.category}
+                              </span>
+                              <h3 className="text-lg font-display font-semibold text-white">
+                                {mat.name}
+                              </h3>
+                            </div>
+                            <span className="px-2.5 py-1 rounded-md bg-white/15 text-white text-[11px] font-medium backdrop-blur-sm">
+                              {mat.filterCategory}
+                            </span>
+                          </div>
+                        </div>
+
+                        {/* Card Summary Details */}
+                        <div className="p-6 space-y-4">
+                          <p className="text-xs sm:text-sm text-[#485E50] leading-relaxed line-clamp-2">
+                            {mat.shortTagline || mat.description}
+                          </p>
+
+                          <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 rounded-2xl bg-[#F9F6F0] p-3.5 border border-[#10281E]/8 text-xs">
+                            <div>
+                              <span className="text-[#485E50] block text-[11px]">
+                                Packing Format:
+                              </span>
+                              <span className="font-semibold text-[#10281E] line-clamp-1">
+                                {mat.supplyFormat}
+                              </span>
+                            </div>
+                            <div>
+                              <span className="text-[#485E50] block text-[11px]">
+                                MOQ / Volume:
+                              </span>
+                              <span className="font-semibold text-[#10281E] line-clamp-1">
+                                {mat.moq}
+                              </span>
+                            </div>
+                          </div>
+
+                          {mat.leadTimeNote && (
+                            <p className="text-xs text-[#8C5828] flex items-center gap-1.5">
+                              <MatIcon className="!w-4 !h-4 !text-[15px]">
+                                local_shipping
+                              </MatIcon>
+                              <span className="truncate">{mat.leadTimeNote}</span>
+                            </p>
+                          )}
+                        </div>
+                      </div>
+
+                      {/* Card Actions Footer */}
+                      <div className="px-6 pb-5 pt-3 border-t border-[#10281E]/10 flex items-center justify-between gap-3">
+                        <div className="flex items-center gap-2">
+                          <button
+                            type="button"
+                            onClick={() => openMaterialEditor(mat)}
+                            className="inline-flex items-center gap-1.5 px-4 py-2 rounded-xl bg-[#10281E] hover:bg-[#193B2D] text-[#F9F6F0] text-xs font-semibold transition-colors"
+                          >
+                            <MatIcon className="!w-4 !h-4 !text-[15px]">edit</MatIcon>
+                            <span>Edit Photo &amp; Details</span>
+                          </button>
+
+                          {savedMaterialSlug === mat.slug && (
+                            <span className="text-xs font-semibold text-[#1E8E5A] inline-flex items-center gap-1">
+                              <MatIcon className="!w-4 !h-4 !text-[15px]">
+                                check_circle
+                              </MatIcon>
+                              Saved
+                            </span>
+                          )}
+                        </div>
+
+                        {!isCoreCatalogMaterial(mat.slug) && (
+                          <div>
+                            {confirmDeleteMaterialSlug === mat.slug ? (
+                              <div className="inline-flex items-center gap-1.5 bg-red-50 border border-red-200 px-2.5 py-1 rounded-xl">
+                                <button
+                                  type="button"
+                                  onClick={() => confirmDeleteMaterial(mat.slug)}
+                                  className="text-xs font-semibold text-red-700 hover:underline"
+                                >
+                                  Confirm Delete
+                                </button>
+                                <button
+                                  type="button"
+                                  onClick={() => setConfirmDeleteMaterialSlug('')}
+                                  className="text-xs text-[#485E50] ml-1"
+                                >
+                                  Cancel
+                                </button>
+                              </div>
+                            ) : (
+                              <button
+                                type="button"
+                                onClick={() => setConfirmDeleteMaterialSlug(mat.slug)}
+                                className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-lg text-xs font-semibold text-[#9E3B24] hover:bg-[#9E3B24]/10"
+                              >
+                                <MatIcon className="!w-4 !h-4 !text-[15px]">
+                                  delete_outline
+                                </MatIcon>
+                                <span>Delete</span>
+                              </button>
+                            )}
+                          </div>
+                        )}
+                      </div>
+                    </div>
+                  ))}
+                </div>
+              </div>
+            )}
+
+            {/* ============================================================== */}
+            {/* SECTION 3: SITE PHOTOS & SECTION IMAGES MANAGER */}
+            {/* ============================================================== */}
+            {activeSection === 'images' && (
+              <div className="space-y-6">
+                <div className="rounded-2xl bg-white border border-[#10281E]/10 p-5 sm:p-6 warm-card-shadow flex flex-col lg:flex-row lg:items-center justify-between gap-4">
+                  <div className="space-y-1.5">
+                    <div className="flex flex-wrap items-center gap-2">
+                      <h2 className="text-xl font-display font-semibold text-[#10281E]">
+                        Website Section Photos, Hero Slides &amp; Copy Manager
+                      </h2>
+                      {firebase.r2Status.configured ? (
+                        <span className="inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-full bg-[#E5EFE8] text-[#10281E] border border-[#1E8E5A]/30 text-[11px] font-semibold">
+                          <span className="w-1.5 h-1.5 rounded-full bg-[#1E8E5A]" />
+                          Cloudflare R2 Connected ({firebase.r2Status.bucketName})
+                        </span>
+                      ) : (
+                        <span className="inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-full bg-[#D49A45]/18 text-[#8C5828] border border-[#D49A45]/40 text-[11px] font-semibold">
+                          <MatIcon className="!w-3.5 !h-3.5 !text-[13px]">
+                            cloud_off
+                          </MatIcon>
+                          R2 Credentials Pending in Environment
+                        </span>
+                      )}
+                    </div>
+                    <p className="text-xs sm:text-sm text-[#485E50]">
+                      Update any photograph, headline, quote, or description across the
+                      Home page, Products banner, About Us page, and Sourcing &amp;
+                      Process stages. All uploaded photos are stored in Cloudflare R2.
+                    </p>
+                  </div>
+
+                  {/* Page Filter Pills */}
+                  <div className="flex flex-wrap items-center gap-1.5">
+                    {SITE_IMAGE_PAGE_TABS.map((pageTab) => (
+                      <button
+                        key={pageTab}
+                        type="button"
+                        onClick={() => setImagePageFilter(pageTab)}
+                        className={`px-3.5 py-1.5 rounded-xl text-xs font-semibold transition-colors ${
+                          imagePageFilter === pageTab
+                            ? 'bg-[#10281E] text-[#F9F6F0]'
+                            : 'bg-[#F4EFE6] text-[#485E50] hover:text-[#10281E]'
+                        }`}
+                      >
+                        {pageTab}
+                      </button>
+                    ))}
+                  </div>
+                </div>
+
+                {imageSlotError && (
+                  <div className="rounded-xl bg-red-50 border border-red-200 p-4 text-xs text-red-800">
+                    {imageSlotError}
+                  </div>
+                )}
+
+                {/* ACTIVE SLOT EDITOR DRAWER */}
+                {editingImageSlot && (
+                  <div className="rounded-3xl bg-white border-2 border-[#10281E] p-6 sm:p-8 warm-card-shadow space-y-6">
+                    <div className="flex items-center justify-between gap-4 border-b border-[#10281E]/10 pb-4">
+                      <div>
+                        <span className="text-xs font-semibold uppercase tracking-[0.16em] text-[#8C5828]">
+                          {editingImageSlot.page} Page · {editingImageSlot.section}
+                        </span>
+                        <h3 className="text-xl sm:text-2xl font-display font-semibold text-[#10281E] mt-0.5">
+                          {editingImageSlot.title}
+                        </h3>
+                      </div>
+
+                      <button
+                        type="button"
+                        onClick={closeImageSlotEditor}
+                        className="inline-flex items-center gap-1 px-3 py-1.5 rounded-xl border border-[#10281E]/15 text-xs font-semibold text-[#485E50] hover:text-[#10281E]"
+                      >
+                        <MatIcon className="!w-4 !h-4 !text-[16px]">close</MatIcon>
+                        <span>Close</span>
+                      </button>
+                    </div>
+
+                    <div className="grid grid-cols-1 lg:grid-cols-12 gap-8 items-start">
+                      {/* Left Preview */}
+                      <div className="lg:col-span-6 space-y-3">
+                        <div className="flex items-center justify-between text-xs">
+                          <span className="font-semibold text-[#10281E]">
+                            Live Section Preview
+                          </span>
+                          <span className="text-[#485E50]">
+                            Recommended: {editingImageSlot.recommendedRatio}
+                          </span>
+                        </div>
+                        <div className="relative aspect-[16/10] rounded-2xl overflow-hidden bg-[#10281E] border border-[#10281E]/15 flex items-center justify-center">
+                          {slotImageUrl ? (
+                            <>
+                              <img
+                                src={slotImageUrl}
+                                alt={slotImageAlt || editingImageSlot.title}
+                                className="w-full h-full object-cover"
+                              />
+                              <div className="absolute inset-0 bg-gradient-to-t from-[#0D2118]/75 via-transparent to-transparent" />
+                            </>
+                          ) : (
+                            <div className="text-center p-6 space-y-2 text-[#EFE8DC]/75">
+                              <MatIcon className="!w-8 !h-8 !text-[28px] text-[#D49A45] mx-auto">
+                                format_quote
+                              </MatIcon>
+                              <p className="text-xs font-medium">
+                                Text-Only Section (Optional Photo Not Set)
+                              </p>
+                            </div>
+                          )}
+                          <div className="absolute bottom-3 left-3.5 right-3.5 flex items-center justify-between text-xs text-white">
+                            <span className="truncate font-medium">
+                              {slotImageAlt || editingImageSlot.title}
+                            </span>
+                            <span className="px-2 py-0.5 rounded bg-[#D49A45] text-[#0D2118] text-[10px] font-bold uppercase">
+                              {editingImageSlot.page}
+                            </span>
+                          </div>
+                        </div>
+                        <p className="text-xs text-[#485E50]">
+                          {editingImageSlot.description}
+                        </p>
+                      </div>
+
+                      {/* Right Controls */}
+                      <div className="lg:col-span-6 space-y-4">
+                        {/* Upload from device */}
+                        <div className="rounded-2xl bg-[#F9F6F0] border border-[#10281E]/12 p-4 space-y-2.5">
+                          <div className="flex items-center justify-between">
+                            <span className="text-xs font-semibold text-[#10281E]">
+                              1. Upload New Photo from Device
+                            </span>
+                            {uploadingPhoto && (
+                              <span className="text-[11px] font-semibold text-[#8C5828]">
+                                Optimizing image...
+                              </span>
+                            )}
+                          </div>
+                          <input
+                            type="file"
+                            accept="image/jpeg,image/png,image/webp"
+                            onChange={onSectionSlotFileSelected}
+                            className="block w-full text-xs text-[#485E50] file:mr-3 file:py-2 file:px-3.5 file:rounded-xl file:border-0 file:text-xs file:font-semibold file:bg-[#10281E] file:text-[#F9F6F0] hover:file:bg-[#193B2D] file:cursor-pointer"
+                          />
+                          <p className="text-[11px] text-[#485E50]">
+                            Automatically compressed and uploaded directly to Cloudflare R2
+                            object storage.
+                          </p>
+                        </div>
+
+                        {/* Choose built-in preset */}
+                        <div className="space-y-2">
+                          <span className="block text-xs font-semibold text-[#10281E]">
+                            2. Or Select from Yard Photo Library
+                          </span>
+                          <div className="grid grid-cols-3 sm:grid-cols-6 gap-2">
+                            {SITE_ASSET_IMAGE_PRESETS.map((preset) => (
+                              <button
+                                key={preset.url}
+                                type="button"
+                                onClick={() => setSlotImageUrl(preset.url)}
+                                className={`relative aspect-[4/3] rounded-xl overflow-hidden border-2 transition-all ${
+                                  slotImageUrl === preset.url
+                                    ? 'border-[#D49A45] ring-2 ring-[#10281E]'
+                                    : 'border-transparent opacity-80 hover:opacity-100'
+                                }`}
+                                title={preset.label}
+                              >
+                                <img
+                                  src={preset.url}
+                                  alt={preset.label}
+                                  className="w-full h-full object-cover"
+                                />
+                              </button>
+                            ))}
+                          </div>
+                        </div>
+
+                        {/* Direct URL & Alt Text */}
+                        <div className="space-y-3">
+                          <div>
+                            <div className="flex items-center justify-between mb-1">
+                              <label className="block text-xs font-semibold text-[#10281E]">
+                                3. Or Paste Direct Image URL
+                              </label>
+                              {editingImageSlot.allowEmptyImage && slotImageUrl && (
+                                <button
+                                  type="button"
+                                  onClick={() => setSlotImageUrl('')}
+                                  className="text-[11px] font-semibold text-[#9E3B24] hover:underline"
+                                >
+                                  Remove Optional Photo
+                                </button>
+                              )}
+                            </div>
+                            <input
+                              type="text"
+                              value={slotImageUrl}
+                              onChange={(e) => setSlotImageUrl(e.target.value)}
+                              placeholder={
+                                editingImageSlot.allowEmptyImage
+                                  ? 'Optional photo URL (leave blank for text-only quote)'
+                                  : '/assets/images/... or https://...'
+                              }
+                              className="w-full px-3.5 py-2 rounded-xl bg-[#F9F6F0] border border-[#10281E]/15 text-xs text-[#1C2A21]"
+                            />
+                          </div>
+
+                          <div>
+                            <label className="block text-xs font-semibold text-[#10281E] mb-1">
+                              Image Caption / Alt Text *
+                            </label>
+                            <input
+                              type="text"
+                              value={slotImageAlt}
+                              onChange={(e) => setSlotImageAlt(e.target.value)}
+                              placeholder="Describe this photo for visitors and search engines..."
+                              className="w-full px-3.5 py-2 rounded-xl bg-[#F9F6F0] border border-[#10281E]/15 text-xs text-[#1C2A21]"
+                            />
+                          </div>
+
+                          {editingImageSlot.defaultContentText && (
+                            <div className="pt-2 border-t border-[#10281E]/10 space-y-1.5">
+                              <label className="block text-xs font-semibold text-[#10281E]">
+                                4. {editingImageSlot.contentLabel || 'Section Text & Copy'}
+                              </label>
+                              <textarea
+                                rows={3}
+                                value={slotContentText}
+                                onChange={(e) => setSlotContentText(e.target.value)}
+                                className="w-full px-3.5 py-2.5 rounded-xl bg-[#F9F6F0] border border-[#10281E]/15 text-xs text-[#1C2A21] leading-relaxed"
+                              />
+                              {editingImageSlot.contentHint && (
+                                <p className="text-[11px] text-[#8C5828]">
+                                  {editingImageSlot.contentHint}
+                                </p>
+                              )}
+                            </div>
+                          )}
+                        </div>
+
+                        <div className="pt-3 border-t border-[#10281E]/10 flex flex-wrap items-center justify-between gap-3">
+                          <button
+                            type="button"
+                            onClick={() => resetImageSlot(editingImageSlot)}
+                            disabled={savingImageSlotId !== ''}
+                            className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl border border-[#10281E]/15 text-xs font-semibold text-[#8C5828] hover:bg-[#8C5828]/10 transition-colors"
+                          >
+                            <MatIcon className="!w-4 !h-4 !text-[15px]">
+                              restart_alt
+                            </MatIcon>
+                            <span>Restore Default Photo</span>
+                          </button>
+
+                          <div className="flex items-center gap-2">
+                            <button
+                              type="button"
+                              onClick={closeImageSlotEditor}
+                              className="px-4 py-2 rounded-xl border border-[#10281E]/15 text-xs font-semibold text-[#485E50]"
+                            >
+                              Cancel
+                            </button>
+                            <button
+                              type="button"
+                              onClick={saveImageSlot}
+                              disabled={savingImageSlotId !== '' || uploadingPhoto}
+                              className="inline-flex items-center gap-2 px-5 py-2.5 rounded-xl bg-[#10281E] hover:bg-[#193B2D] text-[#F9F6F0] text-xs font-semibold transition-colors shadow-sm"
+                            >
+                              <MatIcon className="!w-4 !h-4 !text-[16px]">
+                                cloud_upload
+                              </MatIcon>
+                              <span>
+                                {savingImageSlotId
+                                  ? 'Publishing...'
+                                  : 'Save & Update Live Section'}
+                              </span>
+                            </button>
+                          </div>
+                        </div>
+                      </div>
+                    </div>
+                  </div>
+                )}
+
+                {/* GRID OF ALL SECTION IMAGE SLOTS */}
+                <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-6">
+                  {filteredImageSlots.map((slot) => (
+                    <div
+                      key={slot.slotId}
+                      className="rounded-3xl bg-white border border-[#10281E]/12 overflow-hidden warm-card-shadow flex flex-col justify-between"
+                    >
+                      <div>
+                        <div className="relative aspect-[16/10] bg-[#10281E] overflow-hidden flex items-center justify-center">
+                          {getSlotLiveImage(slot) ? (
+                            <>
+                              <img
+                                src={getSlotLiveImage(slot)}
+                                alt={getSlotLiveAlt(slot)}
+                                loading="lazy"
+                                className="w-full h-full object-cover"
+                              />
+                              <div className="absolute inset-0 bg-gradient-to-t from-[#0D2118]/85 via-transparent to-transparent" />
+                            </>
+                          ) : (
+                            <div className="text-center p-5 space-y-1.5 text-[#EFE8DC]/80">
+                              <MatIcon className="!w-7 !h-7 !text-[24px] text-[#D49A45] mx-auto">
+                                format_quote
+                              </MatIcon>
+                              <p className="text-xs font-medium">
+                                Buyer Quote Card (Optional Photo)
+                              </p>
+                            </div>
+                          )}
+
+                          <div className="absolute top-3 left-3 flex items-center gap-1.5">
+                            <span className="px-2.5 py-1 rounded-md bg-[#10281E]/90 text-[#D49A45] text-[10px] font-bold uppercase tracking-wider border border-[#D49A45]/30">
+                              {slot.page} Page
+                            </span>
+                            {isSlotCustomized(slot.slotId) && (
+                              <span className="px-2.5 py-1 rounded-md bg-[#1E8E5A] text-white text-[10px] font-bold uppercase tracking-wider">
+                                Custom Live
+                              </span>
+                            )}
+                          </div>
+
+                          <div className="absolute bottom-3 left-3.5 right-3.5 text-white">
+                            <span className="text-[11px] text-[#EFE8DC]/85 block">
+                              {slot.section}
+                            </span>
+                            <h3 className="text-base font-display font-semibold leading-snug">
+                              {slot.title}
+                            </h3>
+                          </div>
+                        </div>
+
+                        <div className="p-5 space-y-2.5">
+                          <p className="text-xs text-[#485E50] leading-relaxed">
+                            {slot.description}
+                          </p>
+                          {slot.defaultContentText && (
+                            <div className="rounded-xl bg-[#F9F6F0] border border-[#10281E]/8 p-2.5 text-[11px] text-[#1C2A21] line-clamp-2">
+                              <span className="font-semibold text-[#8C5828]">
+                                Live Text:
+                              </span>{' '}
+                              {getSlotLiveText(slot)}
+                            </div>
+                          )}
+                          <p className="text-[11px] text-[#8C5828] font-medium">
+                            Ratio: {slot.recommendedRatio}
+                          </p>
+                        </div>
+                      </div>
+
+                      <div className="px-5 pb-5 pt-3 border-t border-[#10281E]/8 flex items-center justify-between gap-2">
+                        <button
+                          type="button"
+                          onClick={() => openImageSlotEditor(slot)}
+                          className="inline-flex items-center gap-1.5 px-4 py-2 rounded-xl bg-[#10281E] hover:bg-[#193B2D] text-[#F9F6F0] text-xs font-semibold transition-colors"
+                        >
+                          <MatIcon className="!w-4 !h-4 !text-[15px]">edit_note</MatIcon>
+                          <span>Edit Photo &amp; Text</span>
+                        </button>
+
+                        {savedImageSlotId === slot.slotId ? (
+                          <span className="text-xs font-semibold text-[#1E8E5A] inline-flex items-center gap-1">
+                            <MatIcon className="!w-4 !h-4 !text-[15px]">
+                              check_circle
+                            </MatIcon>
+                            Updated
+                          </span>
+                        ) : isSlotCustomized(slot.slotId) ? (
+                          <button
+                            type="button"
+                            onClick={() => resetImageSlot(slot)}
+                            className="text-xs font-semibold text-[#8C5828] hover:underline"
+                          >
+                            Reset Default
+                          </button>
+                        ) : null}
+                      </div>
+                    </div>
+                  ))}
+                </div>
+              </div>
+            )}
+
+            {/* ============================================================== */}
+            {/* SECTION 4: LIVE YARD & DISPATCH NOTICES */}
+            {/* ============================================================== */}
+            {activeSection === 'updates' && (
+              <div className="grid grid-cols-1 lg:grid-cols-12 gap-8 items-start">
+                {/* Left Column: Publish New Dispatch Notice */}
+                <div className="lg:col-span-5">
+                  <form
+                    onSubmit={createSupplyNotice}
+                    className="rounded-3xl bg-white border border-[#10281E]/12 p-6 sm:p-7 warm-card-shadow space-y-5"
+                  >
+                    <div className="space-y-1 border-b border-[#10281E]/10 pb-4">
+                      <span className="text-xs font-semibold uppercase tracking-[0.16em] text-[#8C5828]">
+                        Yard Bulletin Publisher
+                      </span>
+                      <h2 className="text-xl font-display font-semibold text-[#10281E]">
+                        Post a Live Supply or Harvest Notice
+                      </h2>
+                      <p className="text-xs text-[#485E50]">
+                        Published notices appear on the Home and Products pages to inform
+                        buyers of fresh batches or seasonal harvest intake.
+                      </p>
+                    </div>
+
+                    {updateError && (
+                      <div className="rounded-xl bg-red-50 border border-red-200 p-3 text-xs text-red-800">
+                        {updateError}
+                      </div>
+                    )}
+
+                    {updateSuccess && (
+                      <div className="rounded-xl bg-[#E5EFE8] border border-[#10281E]/20 p-3 text-xs text-[#10281E] font-semibold">
+                        {updateSuccess}
+                      </div>
+                    )}
+
+                    <div>
+                      <label
+                        htmlFor="noticeTitle"
+                        className="block text-xs font-semibold text-[#10281E] mb-1.5"
+                      >
+                        Notice Title *
+                      </label>
+                      <input
+                        id="noticeTitle"
+                        type="text"
+                        value={updTitle}
+                        onChange={(e) => setUpdTitle(e.target.value)}
+                        placeholder="e.g. Fresh Sun-Cured Golden Coir Fibre Batch Ready"
+                        className="w-full px-3.5 py-2.5 rounded-xl bg-[#F9F6F0] border border-[#10281E]/15 text-xs sm:text-sm text-[#1C2A21]"
+                      />
+                    </div>
+
+                    <div>
+                      <label
+                        htmlFor="noticeCategory"
+                        className="block text-xs font-semibold text-[#10281E] mb-1.5"
+                      >
+                        Material Category *
+                      </label>
+                      <select
+                        id="noticeCategory"
+                        value={updCategory}
+                        onChange={(e) => setUpdCategory(e.target.value)}
+                        className="w-full px-3.5 py-2.5 rounded-xl bg-[#F9F6F0] border border-[#10281E]/15 text-xs sm:text-sm text-[#10281E] font-medium"
+                      >
+                        {materialFilterNames.map((matNameOpt) => (
+                          <option key={matNameOpt} value={matNameOpt}>
+                            {matNameOpt}
+                          </option>
+                        ))}
+                        <option value="General Yard & Dispatch Update">
+                          General Yard &amp; Dispatch Update
+                        </option>
+                      </select>
+                    </div>
+
+                    <div>
+                      <label
+                        htmlFor="noticeSummary"
+                        className="block text-xs font-semibold text-[#10281E] mb-1.5"
+                      >
+                        Dispatch / Stock Summary *
+                      </label>
+                      <textarea
+                        id="noticeSummary"
+                        rows={3}
+                        value={updSummary}
+                        onChange={(e) => setUpdSummary(e.target.value)}
+                        placeholder="Describe current batch quality, moisture level, or approximate volume available for allocation..."
+                        className="w-full px-3.5 py-2.5 rounded-xl bg-[#F9F6F0] border border-[#10281E]/15 text-xs sm:text-sm text-[#1C2A21]"
+                      />
+                    </div>
+
+                    <div>
+                      <label
+                        htmlFor="noticeAvailability"
+                        className="block text-xs font-semibold text-[#10281E] mb-1.5"
+                      >
+                        Quick Availability Highlight (Optional)
+                      </label>
+                      <input
+                        id="noticeAvailability"
+                        type="text"
+                        value={updAvailabilityNote}
+                        onChange={(e) => setUpdAvailabilityNote(e.target.value)}
+                        placeholder="e.g. Immediate lorry loading available this week"
+                        className="w-full px-3.5 py-2.5 rounded-xl bg-[#F9F6F0] border border-[#10281E]/15 text-xs sm:text-sm text-[#1C2A21]"
+                      />
+                    </div>
+
+                    {/* Optional Notice Photo Upload */}
+                    <div className="rounded-2xl bg-[#F9F6F0] border border-[#10281E]/12 p-4 space-y-2.5">
+                      <div className="flex items-center justify-between">
+                        <span className="text-xs font-semibold text-[#10281E]">
+                          Optional Batch / Yard Photo
+                        </span>
+                        {updImage && (
+                          <button
+                            type="button"
+                            onClick={() => setUpdImage('')}
+                            className="text-[11px] font-semibold text-[#9E3B24] hover:underline"
+                          >
+                            Remove Photo
+                          </button>
+                        )}
+                      </div>
+
+                      {updImage && (
+                        <div className="relative aspect-[16/9] rounded-xl overflow-hidden bg-[#10281E] border border-[#10281E]/15">
+                          <img
+                            src={updImage}
+                            alt="Notice preview"
+                            className="w-full h-full object-cover"
+                          />
+                        </div>
+                      )}
+
+                      <input
+                        type="file"
+                        accept="image/jpeg,image/png,image/webp"
+                        onChange={onSupplyUpdatePhotoFileSelected}
+                        className="block w-full text-xs text-[#485E50] file:mr-3 file:py-1.5 file:px-3 file:rounded-lg file:border-0 file:text-xs file:font-semibold file:bg-[#10281E] file:text-[#F9F6F0] hover:file:bg-[#193B2D] file:cursor-pointer"
+                      />
+                    </div>
+
+                    <label className="inline-flex items-center gap-2 text-xs font-semibold text-[#10281E] cursor-pointer">
+                      <input
+                        type="checkbox"
+                        checked={updPublished}
+                        onChange={(e) => setUpdPublished(e.target.checked)}
+                        className="rounded border-[#10281E]/30 text-[#10281E] focus:ring-[#10281E]"
+                      />
+                      <span>Publish immediately to live website</span>
+                    </label>
+
+                    <button
+                      type="submit"
+                      disabled={creatingUpdate || uploadingPhoto}
+                      className="w-full inline-flex items-center justify-center gap-2 px-5 py-3.5 rounded-xl bg-[#10281E] hover:bg-[#193B2D] disabled:opacity-50 text-[#F9F6F0] text-xs sm:text-sm font-semibold transition-colors"
+                    >
+                      <MatIcon className="!w-4 !h-4 !text-[17px]">publish</MatIcon>
+                      <span>
+                        {creatingUpdate ? 'Publishing...' : 'Publish Dispatch Notice'}
+                      </span>
+                    </button>
+                  </form>
+                </div>
+
+                {/* Right Column: Existing Supply Notices */}
+                <div className="lg:col-span-7 space-y-4">
+                  {updates.length === 0 ? (
+                    <div className="rounded-3xl bg-white border border-[#10281E]/10 p-10 text-center space-y-2 warm-card-shadow">
+                      <MatIcon className="!w-8 !h-8 !text-[30px] text-[#8C5828] mx-auto">
+                        campaign
+                      </MatIcon>
+                      <h3 className="text-lg font-display font-semibold text-[#10281E]">
+                        No Dispatch Notices Posted Yet
+                      </h3>
+                      <p className="text-xs sm:text-sm text-[#485E50] max-w-md mx-auto">
+                        Use the form on the left to post live harvest, sun-curing, or stock
+                        bulletins for trade buyers.
+                      </p>
+                    </div>
+                  ) : (
+                    updates.map((notice) => (
+                      <article
+                        key={notice.id}
+                        className="rounded-2xl bg-white border border-[#10281E]/12 p-5 sm:p-6 warm-card-shadow space-y-3"
+                      >
+                        <div className="flex flex-wrap items-center justify-between gap-2">
+                          <div className="flex items-center gap-2">
+                            <span className="px-2.5 py-1 rounded-md bg-[#EFE8DC] text-[#10281E] text-xs font-semibold">
+                              {notice.category}
+                            </span>
+                            <span
+                              className={`px-2.5 py-0.5 rounded-full text-[11px] font-semibold ${
+                                notice.published
+                                  ? 'bg-[#E5EFE8] text-[#1E8E5A]'
+                                  : 'bg-[#F4EFE6] text-[#485E50]'
+                              }`}
+                            >
+                              {notice.published ? 'Live on Website' : 'Draft / Hidden'}
+                            </span>
+                          </div>
+
+                          <div className="flex items-center gap-2">
+                            <button
+                              type="button"
+                              onClick={() => toggleUpdatePublished(notice)}
+                              className="px-3 py-1 rounded-lg border border-[#10281E]/15 text-xs font-semibold text-[#10281E] hover:bg-[#10281E]/5"
+                            >
+                              {notice.published ? 'Unpublish' : 'Publish'}
+                            </button>
+                            <button
+                              type="button"
+                              onClick={() => deleteSupplyNotice(notice.id)}
+                              className="p-1.5 rounded-lg text-[#9E3B24] hover:bg-[#9E3B24]/10"
+                              title="Delete notice"
+                            >
+                              <MatIcon className="!w-4 !h-4 !text-[16px]">
+                                delete_outline
+                              </MatIcon>
+                            </button>
+                          </div>
+                        </div>
+
+                        {notice.image && (
+                          <div className="aspect-[16/9] max-h-48 rounded-xl overflow-hidden bg-[#10281E] border border-[#10281E]/10">
+                            <img
+                              src={notice.image}
+                              alt={notice.imageAlt || notice.title}
+                              className="w-full h-full object-cover"
+                            />
+                          </div>
+                        )}
+
+                        <h3 className="text-lg font-display font-semibold text-[#10281E]">
+                          {notice.title}
+                        </h3>
+                        <p className="text-xs sm:text-sm text-[#485E50] leading-relaxed">
+                          {notice.summary}
+                        </p>
+
+                        {notice.availabilityNote && (
+                          <p className="text-xs font-semibold text-[#8C5828] pt-1">
+                            • {notice.availabilityNote}
+                          </p>
+                        )}
+                      </article>
+                    ))
+                  )}
+                </div>
+              </div>
+            )}
+          </div>
+        )}
+      </div>
+    </main>
+  );
+};

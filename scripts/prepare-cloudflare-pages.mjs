@@ -1,31 +1,42 @@
-import {copyFileSync, existsSync, writeFileSync} from 'node:fs';
-import {join} from 'node:path';
+import { existsSync, mkdirSync, rmSync, writeFileSync } from 'node:fs';
+import { join } from 'node:path';
 
-const browserDir = join(process.cwd(), 'dist', 'app', 'browser');
-const csrHtml = join(browserDir, 'index.csr.html');
-const indexHtml = join(browserDir, 'index.html');
-const routesJson = join(browserDir, '_routes.json');
+const rootDir = process.cwd();
+const distDir = join(rootDir, 'dist');
 
-if (existsSync(browserDir)) {
-  if (!existsSync(indexHtml) && existsSync(csrHtml)) {
-    copyFileSync(csrHtml, indexHtml);
-    console.log('[cloudflare-pages] Created dist/app/browser/index.html from index.csr.html');
+// Clean up any legacy Angular build subfolders if they exist
+for (const legacyDir of ['app', 'browser', 'server', 'cloudflare']) {
+  const legacyPath = join(distDir, legacyDir);
+  if (existsSync(legacyPath)) {
+    rmSync(legacyPath, { recursive: true, force: true });
   }
-
-  // Ensure Cloudflare Pages invokes Pages Functions only for /api/* routes,
-  // while serving static assets and SPA routes (index.html) directly from the edge CDN.
-  writeFileSync(
-    routesJson,
-    JSON.stringify(
-      {
-        version: 1,
-        include: ['/api/*'],
-        exclude: [],
-      },
-      null,
-      2,
-    ) + '\n',
-    'utf8',
-  );
-  console.log('[cloudflare-pages] Wrote dist/app/browser/_routes.json for /api/* Functions');
 }
+
+mkdirSync(distDir, { recursive: true });
+
+// Ensure SPA fallback _redirects exists at root of dist/
+const redirectsPath = join(distDir, '_redirects');
+if (!existsSync(redirectsPath)) {
+  writeFileSync(redirectsPath, '/* /index.html 200\n', 'utf8');
+}
+
+// Configure Cloudflare Pages Functions routing so /api/* hits Pages Functions
+// while all static files and SPA routes are served directly by Cloudflare's edge CDN.
+const routesConfig = {
+  version: 1,
+  include: ['/api/*'],
+  exclude: [],
+};
+writeFileSync(
+  join(distDir, '_routes.json'),
+  `${JSON.stringify(routesConfig, null, 2)}\n`,
+  'utf8',
+);
+
+const indexHtmlPath = join(distDir, 'index.html');
+if (!existsSync(indexHtmlPath)) {
+  console.error('Error: dist/index.html was not found after build.');
+  process.exit(1);
+}
+
+console.log('Cloudflare Pages static output prepared in dist/ (dist/index.html, dist/_redirects, dist/_routes.json).');

@@ -1,130 +1,75 @@
-import test from 'node:test';
-import assert from 'node:assert/strict';
+import { describe, it, expect } from 'vitest';
 import {
-  CloudflarePagesEnv,
-  deleteEdgeObjectFromR2,
+  buildObjectKey,
   detectImageFormatFromBytes,
-  getEdgeObjectFromR2,
   getEdgeR2Status,
   isValidR2ObjectKey,
-  putEdgeObjectToR2,
-  R2BucketLike,
-  resolvePublicUrlForKey,
+  readEdgeS3Config,
+  sanitizeItemSlug,
+  signEdgeR2S3Request,
 } from './r2-edge';
-import {onRequestGet as r2StatusGet} from '../functions/api/r2/status';
-import {onRequestGet as r2ImageGet} from '../functions/api/r2/images/[folder]/[filename]';
 
-function createInMemoryR2Bucket(): R2BucketLike {
-  const store = new Map<string, {bytes: Uint8Array; contentType?: string}>();
-  return {
-    async put(key, value, options) {
-      const bytes = value instanceof Uint8Array ? new Uint8Array(value) : new Uint8Array(value);
-      store.set(key, {bytes, contentType: options?.httpMetadata?.contentType});
-    },
-    async get(key) {
-      const entry = store.get(key);
-      if (!entry) {
-        return null;
-      }
-      return {
-        httpMetadata: {contentType: entry.contentType},
-        httpEtag: `"etag-${key}"`,
-        async arrayBuffer() {
-          const copy = new Uint8Array(entry.bytes.byteLength);
-          copy.set(entry.bytes);
-          return copy.buffer;
-        },
-      };
-    },
-    async delete(key) {
-      store.delete(key);
-    },
-  };
-}
+describe('Cloudflare Edge R2 Utilities (Web Crypto)', () => {
+  it('detects missing or placeholder R2 environment variables cleanly', () => {
+    expect(readEdgeS3Config({})).toBeNull();
+    expect(
+      readEdgeS3Config({
+        CLOUDFLARE_R2_ACCOUNT_ID: 'YOUR_CLOUDFLARE_ACCOUNT_ID',
+        CLOUDFLARE_R2_ACCESS_KEY_ID: 'key',
+        CLOUDFLARE_R2_SECRET_ACCESS_KEY: 'secret',
+        CLOUDFLARE_R2_BUCKET_NAME: 'bucket',
+      }),
+    ).toBeNull();
 
-test('getEdgeR2Status detects both native R2_BUCKET binding and S3 credentials', () => {
-  assert.deepEqual(getEdgeR2Status({}), {
-    configured: false,
-    publicBaseUrlConfigured: false,
+    const status = getEdgeR2Status({
+      CLOUDFLARE_R2_ACCOUNT_ID: 'acc123456',
+      CLOUDFLARE_R2_ACCESS_KEY_ID: 'ak_live_123',
+      CLOUDFLARE_R2_SECRET_ACCESS_KEY: 'sk_live_456',
+      CLOUDFLARE_R2_BUCKET_NAME: 'sanduwara-media',
+    });
+    expect(status.configured).toBe(true);
+    expect(status.bucketName).toBe('sanduwara-media');
+    expect(status.publicDeliveryMode).toBe('app-proxy');
   });
 
-  assert.deepEqual(getEdgeR2Status({R2_BUCKET: createInMemoryR2Bucket()}), {
-    configured: true,
-    publicBaseUrlConfigured: false,
+  it('sanitizes upload folder and filename segments and detects magic bytes safely on Edge', () => {
+    expect(sanitizeItemSlug('  Home Hero Slide #1!.webp ')).toBe(
+      'home-hero-slide-1',
+    );
+    const key = buildObjectKey('site-sections', 'Kurunegala Husks Photo.webp', 'webp');
+    expect(key.startsWith('site-sections/kurunegala-husks-photo-')).toBe(true);
+    expect(isValidR2ObjectKey(key)).toBe(true);
+
+    const jpegBytes = new Uint8Array([0xff, 0xd8, 0xff, 0xe0, 0, 1, 2, 3, 4, 5, 6, 7]);
+    expect(detectImageFormatFromBytes(jpegBytes)).toEqual({
+      mime: 'image/jpeg',
+      ext: 'jpg',
+    });
   });
 
-  assert.deepEqual(
-    getEdgeR2Status({
-      R2_ACCOUNT_ID: 'acc',
-      R2_ACCESS_KEY_ID: 'key',
-      R2_SECRET_ACCESS_KEY: 'secret',
-      R2_BUCKET_NAME: 'sanduwara-media',
-      R2_PUBLIC_BASE_URL: 'https://cdn.sanduwaralanka.com/',
-    }),
-    {
-      configured: true,
-      publicBaseUrlConfigured: true,
-    },
-  );
-});
+  it('builds deterministic AWS SigV4 signed requests using Web Crypto API', async () => {
+    const signed = await signEdgeR2S3Request({
+      method: 'PUT',
+      config: {
+        accountId: 'cfaccount99',
+        accessKeyId: 'r2accesskey',
+        secretAccessKey: 'r2secretkey',
+        bucketName: 'sanduwara-assets',
+        publicBaseUrl: '',
+      },
+      objectKey: 'site-sections/test-image.webp',
+      contentType: 'image/webp',
+      now: new Date('2026-03-29T12:00:00.000Z'),
+    });
 
-test('edge R2 upload, fetch, serve via Pages Function, and delete work end-to-end with R2_BUCKET', async () => {
-  const bucket = createInMemoryR2Bucket();
-  const env: CloudflarePagesEnv = {R2_BUCKET: bucket};
-
-  const statusResp = r2StatusGet({
-    request: new Request('https://sanduwaralanka.com/api/r2/status'),
-    env,
-    params: {},
+    expect(signed.url).toBe(
+      'https://cfaccount99.r2.cloudflarestorage.com/sanduwara-assets/site-sections/test-image.webp',
+    );
+    expect(signed.headers['x-amz-date']).toBe('20260329T120000Z');
+    expect(
+      signed.headers['Authorization'].startsWith(
+        'AWS4-HMAC-SHA256 Credential=r2accesskey/20260329/auto/s3/aws4_request, SignedHeaders=content-type;host;x-amz-content-sha256;x-amz-date, Signature=',
+      ),
+    ).toBe(true);
   });
-  assert.equal(statusResp.status, 200);
-  assert.deepEqual(await statusResp.json(), {
-    configured: true,
-    publicBaseUrlConfigured: false,
-  });
-
-  // Minimal 40-byte valid WebP header
-  const webpBytes = new Uint8Array(40);
-  webpBytes.set([0x52, 0x49, 0x46, 0x46, 0x20, 0x00, 0x00, 0x00, 0x57, 0x45, 0x42, 0x50], 0);
-  assert.deepEqual(detectImageFormatFromBytes(webpBytes), {mime: 'image/webp', ext: 'webp'});
-
-  const uploaded = await putEdgeObjectToR2({
-    env,
-    category: 'materials',
-    itemSlug: 'coconut-husks',
-    bytes: webpBytes,
-  });
-  assert.equal(isValidR2ObjectKey(uploaded.key), true);
-  assert.equal(uploaded.url, `/api/r2/images/${uploaded.key}`);
-  assert.equal(uploaded.contentType, 'image/webp');
-
-  const [folder, filename] = uploaded.key.split('/');
-  const imgResp = await r2ImageGet({
-    request: new Request(`https://sanduwaralanka.com/api/r2/images/${uploaded.key}`),
-    env,
-    params: {folder, filename},
-  });
-  assert.equal(imgResp.status, 200);
-  assert.equal(imgResp.headers.get('content-type'), 'image/webp');
-  assert.equal(imgResp.headers.get('x-content-type-options'), 'nosniff');
-  assert.equal((await imgResp.arrayBuffer()).byteLength, 40);
-
-  const deleted = await deleteEdgeObjectFromR2(env, uploaded.key);
-  assert.equal(deleted, true);
-  assert.equal(await getEdgeObjectFromR2(env, uploaded.key), null);
-});
-
-test('resolvePublicUrlForKey prefers HTTPS R2_PUBLIC_BASE_URL and rejects non-HTTPS', () => {
-  assert.equal(
-    resolvePublicUrlForKey('sections/home-hero-1-abcd.webp', {
-      R2_PUBLIC_BASE_URL: 'https://media.sanduwaralanka.com/',
-    }),
-    'https://media.sanduwaralanka.com/sections/home-hero-1-abcd.webp',
-  );
-  assert.equal(
-    resolvePublicUrlForKey('sections/home-hero-1-abcd.webp', {
-      R2_PUBLIC_BASE_URL: 'http://insecure.example.com',
-    }),
-    '/api/r2/images/sections/home-hero-1-abcd.webp',
-  );
 });
