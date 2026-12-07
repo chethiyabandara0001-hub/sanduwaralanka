@@ -1,11 +1,11 @@
 import React, { useEffect, useMemo, useState } from 'react';
-import { Link } from 'react-router-dom';
+import { Link } from 'react-router';
 import { MatIcon } from '../components/MatIcon';
 import { BUSINESS_INFO } from '../lib/catalog';
 import { INQUIRY_STATUS_OPTIONS } from '../lib/admin';
 import type { AdminInquiryRecord, InquiryStatus } from '../types';
 import { useFirebase } from '../hooks/useFirebase';
-import { useDocumentTitle } from '../hooks/useDocumentTitle';
+import { useSeo } from '../hooks/useSeo';
 
 const STATUS_FILTER_TABS: { value: 'all' | InquiryStatus; label: string }[] = [
   { value: 'all', label: 'All' },
@@ -16,7 +16,10 @@ const STATUS_FILTER_TABS: { value: 'all' | InquiryStatus; label: string }[] = [
 ];
 
 export const InquiriesPage: React.FC = () => {
-  useDocumentTitle('Saved Trade Inquiries | Sanduwara Lanka (PVT) LTD');
+  useSeo({
+    title: 'Saved Trade Inquiries | Sanduwara Lanka',
+    canonicalPath: '/inquiries',
+  });
   const firebase = useFirebase();
 
   const [inquiries, setInquiries] = useState<AdminInquiryRecord[]>([]);
@@ -65,7 +68,10 @@ export const InquiriesPage: React.FC = () => {
     }
   };
 
-  const handleStatusChange = async (inquiryId: string, event: React.ChangeEvent<HTMLSelectElement>) => {
+  const handleStatusChange = async (
+    inquiryId: string,
+    event: React.ChangeEvent<HTMLSelectElement>
+  ) => {
     const nextStatus = event.target.value as InquiryStatus;
     if (!inquiryId || !nextStatus) return;
 
@@ -79,17 +85,6 @@ export const InquiriesPage: React.FC = () => {
 
   const getStatusLabel = (status: InquiryStatus): string => {
     return statusOptions.find((o) => o.value === status)?.label || status;
-  };
-
-  const getStatusBadgeClass = (status: InquiryStatus): string => {
-    return (
-      statusOptions.find((o) => o.value === status)?.badgeClass ||
-      'bg-[#EFE8DC] text-[#10281E] border-[#10281E]/15'
-    );
-  };
-
-  const getStatusDotClass = (status: InquiryStatus): string => {
-    return statusOptions.find((o) => o.value === status)?.dotClass || 'bg-[#10281E]';
   };
 
   const formatDate = (iso?: string): string => {
@@ -114,26 +109,27 @@ export const InquiriesPage: React.FC = () => {
 
   const buildAdminReplyWhatsAppUrl = (item: AdminInquiryRecord): string => {
     const digits = (item.phoneWhatsApp || '').replace(/[^0-9]/g, '');
-    const targetPhone = digits.length >= 9 ? digits : BUSINESS_INFO.phones[0].whatsapp;
+    const targetPhone =
+      digits.length >= 9 ? digits : BUSINESS_INFO.phones[0].whatsapp;
     const text = `Hello ${item.fullName}, this is ${BUSINESS_INFO.companyName} regarding your quotation inquiry [${item.referenceCode}] for ${item.productsInterested.join(', ')}.`;
     return `https://wa.me/${targetPhone}?text=${encodeURIComponent(text)}`;
   };
 
   return (
-    <main className="pt-20 sm:pt-24 pb-20">
-      <section className="py-12 sm:py-16 px-4 sm:px-6 lg:px-8 bg-[#10281E] text-[#F9F6F0] border-b border-white/10">
+    <div className="bg-white text-[#142419] pb-20">
+      <section className="bg-[#F9FAF6] py-12 sm:py-16 px-4 sm:px-6 lg:px-8 border-b border-slate-100">
         <div className="max-w-7xl mx-auto flex flex-col sm:flex-row sm:items-end justify-between gap-6">
-          <div className="space-y-3">
-            <span className="inline-flex items-center gap-2 px-3 py-1 rounded-full bg-white/10 border border-[#D49A45]/40 text-xs font-semibold uppercase tracking-[0.16em] text-[#F3C37A]">
-              <MatIcon className="!w-4 !h-4 !text-[15px]">inventory</MatIcon>
+          <div className="space-y-2.5">
+            <span className="inline-flex items-center gap-2 text-xs font-semibold text-[#225D2B]">
+              <span className="w-5 h-[1.5px] bg-[#225D2B]" aria-hidden="true" />
               <span>Trade Quotation History</span>
             </span>
-            <h1 className="text-3xl sm:text-4xl font-display font-semibold text-white">
+            <h1 className="font-display text-3xl sm:text-4xl font-semibold text-[#142419]">
               Saved Quotation Inquiries
             </h1>
-            <p className="text-sm sm:text-base text-[#EFE8DC]/85 max-w-2xl">
-              Review your submitted coconut husk and coir material inquiries or follow up
-              directly with our Kurunegala trade desk.
+            <p className="text-xs sm:text-sm text-[#526157] max-w-2xl">
+              Review your submitted coconut husk and coir material inquiries or
+              follow up directly with our team.
             </p>
           </div>
 
@@ -141,20 +137,17 @@ export const InquiriesPage: React.FC = () => {
             {firebase.isAdmin && (
               <Link
                 to="/admin"
-                className="inline-flex items-center gap-2 px-4 py-2.5 rounded-xl bg-white/12 hover:bg-white/20 text-white border border-white/20 text-xs font-semibold transition-colors"
+                className="inline-flex items-center gap-2 px-5 py-2.5 rounded-full bg-white hover:bg-[#F2F5EE] text-[#142419] border border-slate-200 text-xs font-semibold transition-colors"
               >
-                <MatIcon className="!w-4 !h-4 !text-[16px] text-[#D49A45]">
-                  admin_panel_settings
-                </MatIcon>
-                <span>Open Full Admin Console</span>
+                <span>Open Admin Console</span>
               </Link>
             )}
             <Link
               to="/contact"
-              className="inline-flex items-center gap-2 px-5 py-3 rounded-xl bg-[#D49A45] hover:bg-[#DFAA5B] text-[#0D2118] text-xs sm:text-sm font-semibold transition-colors"
+              className="inline-flex items-center gap-2 px-5 py-3 rounded-full bg-[#225D2B] hover:bg-[#194720] text-white text-xs font-semibold transition-colors shadow-xs"
             >
-              <MatIcon className="!w-4 !h-4 !text-[17px]">add</MatIcon>
               <span>New Quotation Inquiry</span>
+              <span aria-hidden="true">→</span>
             </Link>
           </div>
         </div>
@@ -163,33 +156,32 @@ export const InquiriesPage: React.FC = () => {
       <section className="py-12 px-4 sm:px-6 lg:px-8">
         <div className="max-w-7xl mx-auto">
           {!firebase.authReady ? (
-            <div className="rounded-3xl bg-white border border-[#10281E]/10 p-10 text-center text-sm text-[#485E50]">
+            <div className="rounded-3xl bg-white border border-slate-200 p-10 text-center text-xs sm:text-sm text-[#526157]">
               Checking account session...
             </div>
           ) : !firebase.user ? (
-            <div className="rounded-3xl bg-white border border-[#10281E]/12 p-8 sm:p-12 text-center max-w-xl mx-auto space-y-5 warm-card-shadow">
-              <div className="w-12 h-12 rounded-2xl bg-[#10281E]/8 text-[#10281E] flex items-center justify-center mx-auto">
-                <MatIcon className="!w-6 !h-6 !text-[24px] text-[#8C5828]">lock</MatIcon>
+            <div className="rounded-3xl bg-white border border-slate-200/80 p-8 sm:p-12 text-center max-w-xl mx-auto space-y-5 soft-card-shadow">
+              <div className="w-12 h-12 rounded-2xl bg-[#E1ECDB] text-[#225D2B] flex items-center justify-center mx-auto">
+                <MatIcon className="!w-6 !h-6 !text-[24px]">lock</MatIcon>
               </div>
-              <h2 className="text-2xl font-display font-semibold text-[#10281E]">
+              <h2 className="font-display text-2xl font-semibold text-[#142419]">
                 Sign In to View Your Saved Inquiries
               </h2>
-              <p className="text-sm text-[#485E50] leading-relaxed">
-                Sign in with your Google account to view quotation requests linked to your
-                profile and track reference codes.
+              <p className="text-xs sm:text-sm text-[#526157] leading-relaxed">
+                Sign in with your Google account to view quotation requests
+                linked to your profile and track reference codes.
               </p>
               <div className="pt-2 flex flex-wrap items-center justify-center gap-3">
                 <button
                   type="button"
                   onClick={() => firebase.signInWithGoogle()}
-                  className="inline-flex items-center gap-2 px-6 py-3.5 rounded-xl bg-[#10281E] hover:bg-[#193B2D] text-[#F9F6F0] text-sm font-semibold transition-colors"
+                  className="inline-flex items-center gap-2 px-6 py-3.5 rounded-full bg-[#225D2B] hover:bg-[#194720] text-white text-xs sm:text-sm font-semibold transition-colors"
                 >
-                  <MatIcon className="!w-4 !h-4 !text-[18px]">login</MatIcon>
                   <span>Sign In with Google</span>
                 </button>
                 <Link
                   to="/contact"
-                  className="inline-flex items-center gap-2 px-5 py-3.5 rounded-xl border border-[#10281E]/20 text-[#10281E] text-sm font-semibold hover:bg-[#10281E]/5 transition-colors"
+                  className="inline-flex items-center gap-2 px-5 py-3.5 rounded-full border border-slate-200 text-[#142419] text-xs sm:text-sm font-semibold hover:bg-[#F2F5EE] transition-colors"
                 >
                   <span>Submit Inquiry Without Signing In</span>
                 </Link>
@@ -198,38 +190,39 @@ export const InquiriesPage: React.FC = () => {
           ) : (
             <div className="space-y-6">
               {/* Account Bar */}
-              <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4 rounded-2xl bg-white border border-[#10281E]/10 p-5">
+              <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4 rounded-2xl bg-[#F2F5EE] border border-[#225D2B]/10 p-5">
                 <div className="flex items-center gap-3">
-                  <div className="w-10 h-10 rounded-xl bg-[#10281E] text-[#D49A45] flex items-center justify-center font-semibold text-sm">
+                  <div className="w-10 h-10 rounded-full bg-[#225D2B] text-white flex items-center justify-center font-bold text-sm">
                     {firebase.user.email?.slice(0, 1).toUpperCase()}
                   </div>
                   <div>
-                    <div className="flex items-center gap-2">
-                      <p className="text-sm font-semibold text-[#10281E]">
+                    <div className="flex items-center gap-2 text-xs">
+                      <span className="text-sm font-bold text-[#142419]">
                         {firebase.user.displayName || firebase.user.email}
-                      </p>
+                      </span>
                       {firebase.isAdmin && (
-                        <span className="px-2 py-0.5 rounded bg-[#10281E] text-[#D49A45] text-[10px] font-bold uppercase tracking-wider">
-                          Admin View
+                        <span className="text-[#225D2B] font-semibold">
+                          · Admin View
                         </span>
                       )}
                     </div>
-                    <p className="text-xs text-[#485E50]">{firebase.user.email}</p>
+                    <p className="text-xs text-[#526157]">
+                      {firebase.user.email}
+                    </p>
                   </div>
                 </div>
 
                 <div className="flex flex-wrap items-center gap-3">
-                  {/* Quick Status Filter */}
-                  <div className="flex items-center gap-1 bg-[#F9F6F0] p-1 rounded-xl border border-[#10281E]/10">
+                  <div className="flex items-center gap-1 bg-white p-1 rounded-full border border-slate-200">
                     {STATUS_FILTER_TABS.map((tab) => (
                       <button
                         key={tab.value}
                         type="button"
                         onClick={() => setStatusFilter(tab.value)}
-                        className={`px-2.5 py-1 rounded-lg text-[11px] font-semibold transition-colors ${
+                        className={`px-3 py-1 rounded-full text-[11px] font-semibold transition-colors ${
                           statusFilter === tab.value
-                            ? 'bg-[#10281E] text-[#F9F6F0]'
-                            : 'text-[#485E50] hover:text-[#10281E]'
+                            ? 'bg-[#225D2B] text-white'
+                            : 'text-[#526157] hover:text-[#142419]'
                         }`}
                       >
                         {tab.label}
@@ -240,41 +233,39 @@ export const InquiriesPage: React.FC = () => {
                   <button
                     type="button"
                     onClick={refreshInquiries}
-                    className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl border border-[#10281E]/15 text-xs font-semibold text-[#10281E] hover:bg-[#10281E]/5 transition-colors"
+                    className="inline-flex items-center gap-1.5 px-4 py-2 rounded-full bg-white border border-slate-200 text-xs font-semibold text-[#142419] hover:bg-slate-50 transition-colors"
                   >
-                    <MatIcon className="!w-4 !h-4 !text-[16px]">refresh</MatIcon>
                     <span>Refresh</span>
                   </button>
                   <button
                     type="button"
                     onClick={() => firebase.signOutUser()}
-                    className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl border border-[#10281E]/15 text-xs font-semibold text-[#8C5828] hover:bg-[#8C5828]/8 transition-colors"
+                    className="inline-flex items-center gap-1.5 px-4 py-2 rounded-full bg-white border border-slate-200 text-xs font-semibold text-[#526157] hover:bg-slate-50 transition-colors"
                   >
-                    <MatIcon className="!w-4 !h-4 !text-[16px]">logout</MatIcon>
                     <span>Sign Out</span>
                   </button>
                 </div>
               </div>
 
               {loading ? (
-                <div className="rounded-3xl bg-white border border-[#10281E]/10 p-12 text-center text-sm text-[#485E50]">
+                <div className="rounded-3xl bg-white border border-slate-200 p-12 text-center text-xs sm:text-sm text-[#526157]">
                   Loading quotation inquiries...
                 </div>
               ) : filteredInquiries.length === 0 ? (
-                <div className="rounded-3xl bg-white border border-[#10281E]/10 p-10 text-center space-y-4">
-                  <p className="text-base font-display font-semibold text-[#10281E]">
+                <div className="rounded-3xl bg-white border border-slate-200 p-10 text-center space-y-4">
+                  <p className="text-base font-bold text-[#142419]">
                     No quotation inquiries found for this filter.
                   </p>
-                  <p className="text-xs sm:text-sm text-[#485E50]">
-                    When you submit a quotation request while signed in, it will appear
-                    here with its reference code and status.
+                  <p className="text-xs sm:text-sm text-[#526157]">
+                    When you submit a quotation request while signed in, it will
+                    appear here with its reference code and status.
                   </p>
                   <Link
                     to="/contact"
-                    className="inline-flex items-center gap-2 px-5 py-3 rounded-xl bg-[#10281E] text-[#F9F6F0] text-xs font-semibold"
+                    className="inline-flex items-center gap-2 px-6 py-3 rounded-full bg-[#225D2B] text-white text-xs font-semibold"
                   >
-                    <MatIcon className="!w-4 !h-4 !text-[16px]">request_quote</MatIcon>
                     <span>Request a Quotation</span>
+                    <span aria-hidden="true">→</span>
                   </Link>
                 </div>
               ) : (
@@ -282,29 +273,22 @@ export const InquiriesPage: React.FC = () => {
                   {filteredInquiries.map((item) => (
                     <article
                       key={item.id}
-                      className="rounded-2xl bg-white border border-[#10281E]/12 p-6 warm-card-shadow space-y-4"
+                      className="rounded-2xl bg-white border border-slate-200/80 p-6 soft-card-shadow space-y-4"
                     >
-                      <div className="flex flex-wrap items-center justify-between gap-3 border-b border-[#10281E]/8 pb-4">
-                        <div className="flex flex-wrap items-center gap-2.5">
-                          <span className="px-3 py-1 rounded-lg bg-[#EFE8DC] text-[#10281E] font-mono text-xs font-bold">
+                      <div className="flex flex-wrap items-center justify-between gap-3 border-b border-slate-100 pb-4">
+                        <div className="flex flex-wrap items-center gap-2.5 text-xs text-[#526157]">
+                          <span className="font-mono font-bold text-[#225D2B]">
                             {item.referenceCode}
                           </span>
-                          <span
-                            className={`inline-flex items-center gap-1.5 px-3 py-1 rounded-full text-xs font-semibold border ${getStatusBadgeClass(
-                              item.status
-                            )}`}
-                          >
-                            <span
-                              className={`w-1.5 h-1.5 rounded-full ${getStatusDotClass(
-                                item.status
-                              )}`}
-                            />
+                          <span aria-hidden="true">·</span>
+                          <span className="font-semibold text-[#142419]">
                             {getStatusLabel(item.status)}
                           </span>
                           {item.createdAtIso && (
-                            <span className="text-xs text-[#485E50]">
-                              · Submitted {formatDate(item.createdAtIso)}
-                            </span>
+                            <>
+                              <span aria-hidden="true">·</span>
+                              <span>Submitted {formatDate(item.createdAtIso)}</span>
+                            </>
                           )}
                         </div>
 
@@ -313,7 +297,7 @@ export const InquiriesPage: React.FC = () => {
                             <div className="flex items-center gap-1.5">
                               <label
                                 htmlFor={`status-${item.id}`}
-                                className="text-[11px] font-semibold text-[#485E50]"
+                                className="text-[11px] font-semibold text-[#526157]"
                               >
                                 Update Status:
                               </label>
@@ -322,7 +306,7 @@ export const InquiriesPage: React.FC = () => {
                                 value={item.status}
                                 disabled={updatingId === item.id}
                                 onChange={(e) => handleStatusChange(item.id, e)}
-                                className="px-2.5 py-1.5 rounded-lg bg-[#F9F6F0] border border-[#10281E]/20 text-xs font-semibold text-[#10281E] focus:outline-none focus:ring-2 focus:ring-[#10281E]"
+                                className="px-3 py-1.5 rounded-full bg-white border border-slate-200 text-xs font-semibold text-[#142419] focus:outline-none focus:border-[#225D2B]"
                               >
                                 {statusOptions.map((opt) => (
                                   <option key={opt.value} value={opt.value}>
@@ -341,13 +325,12 @@ export const InquiriesPage: React.FC = () => {
                             }
                             target="_blank"
                             rel="noopener noreferrer"
-                            className="inline-flex items-center gap-1.5 text-xs font-semibold text-[#1E8E5A] hover:underline"
+                            className="inline-flex items-center gap-1.5 text-xs font-bold text-[#225D2B] hover:underline"
                           >
-                            <MatIcon className="!w-4 !h-4 !text-[15px]">chat</MatIcon>
                             <span>
                               {firebase.isAdmin
-                                ? 'Reply to Buyer on WhatsApp'
-                                : 'Follow Up on WhatsApp'}
+                                ? 'Reply to Buyer on WhatsApp →'
+                                : 'Follow Up on WhatsApp →'}
                             </span>
                           </a>
                         </div>
@@ -355,34 +338,35 @@ export const InquiriesPage: React.FC = () => {
 
                       <div className="grid grid-cols-1 md:grid-cols-3 gap-4 text-xs sm:text-sm">
                         <div>
-                          <span className="text-[#485E50] block text-xs">
+                          <span className="text-slate-400 block text-xs">
                             Materials Requested
                           </span>
-                          <p className="font-semibold text-[#10281E] mt-0.5">
+                          <p className="font-bold text-[#142419] mt-0.5">
                             {item.productsInterested.join(', ')}
                           </p>
                         </div>
                         <div>
-                          <span className="text-[#485E50] block text-xs">
+                          <span className="text-slate-400 block text-xs">
                             Quantity &amp; Destination
                           </span>
-                          <p className="font-medium text-[#1C2A21] mt-0.5">
+                          <p className="font-medium text-[#142419] mt-0.5">
                             {item.requiredQuantity || 'Custom volume'} ·{' '}
                             {item.deliveryDestination || 'To be coordinated'}
                           </p>
                         </div>
                         <div>
-                          <span className="text-[#485E50] block text-xs">
+                          <span className="text-slate-400 block text-xs">
                             Contact Details
                           </span>
-                          <p className="font-medium text-[#1C2A21] mt-0.5">
-                            {item.fullName} ({item.countryRegion}) · {item.phoneWhatsApp}
+                          <p className="font-medium text-[#142419] mt-0.5">
+                            {item.fullName} ({item.countryRegion}) ·{' '}
+                            {item.phoneWhatsApp}
                           </p>
                         </div>
                       </div>
 
-                      <div className="rounded-xl bg-[#F9F6F0] p-4 text-xs sm:text-sm text-[#485E50]">
-                        <span className="font-semibold text-[#10281E] block mb-1">
+                      <div className="rounded-xl bg-[#F9FAF6] p-4 text-xs text-[#526157]">
+                        <span className="font-bold text-[#142419] block mb-1">
                           Submitted Specifications:
                         </span>
                         {item.messageSpecifications}
@@ -395,6 +379,6 @@ export const InquiriesPage: React.FC = () => {
           )}
         </div>
       </section>
-    </main>
+    </div>
   );
 };

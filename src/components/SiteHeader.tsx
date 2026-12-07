@@ -1,203 +1,137 @@
-import React, { useCallback, useEffect, useState } from 'react';
-import { Link, NavLink, useLocation } from 'react-router-dom';
+import React, { useState } from 'react';
+import { Link, NavLink } from 'react-router';
 import { BrandMark } from './BrandMark';
-import { MatIcon } from './MatIcon';
-import { BUSINESS_INFO } from '../lib/catalog';
 
 const NAV_LINKS = [
-  { label: 'Home', path: '/', exact: true },
-  { label: 'Products & Materials', path: '/products', exact: false },
-  { label: 'About Us', path: '/about', exact: false },
-  { label: 'Sourcing & Process', path: '/process', exact: false },
-  { label: 'Contact', path: '/contact', exact: false },
-] as const;
+  { label: 'Home', to: '/', end: true },
+  { label: 'Products', to: '/products', end: false },
+  { label: 'About Us', to: '/about', end: false },
+  { label: 'Our Process', to: '/process', end: false },
+  { label: 'Contact', to: '/contact', end: false },
+];
 
 export const SiteHeader: React.FC = () => {
-  const location = useLocation();
-  const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
-  const [isScrolled, setIsScrolled] = useState(false);
-  const [scrollProgress, setScrollProgress] = useState(0);
-
-  const isHomeRoute = location.pathname === '/' || location.pathname === '';
-  const useLightHeader = !isHomeRoute || isScrolled || mobileMenuOpen;
-
-  const handleWindowScroll = useCallback(() => {
-    if (typeof window === 'undefined') return;
-    const scrollTop = window.scrollY || document.documentElement.scrollTop || 0;
-    setIsScrolled(scrollTop > 28);
-
-    const docHeight =
-      document.documentElement.scrollHeight - document.documentElement.clientHeight;
-    if (docHeight > 0) {
-      const pct = Math.min(100, Math.max(0, (scrollTop / docHeight) * 100));
-      setScrollProgress(pct);
-    } else {
-      setScrollProgress(0);
-    }
-  }, []);
-
-  useEffect(() => {
-    handleWindowScroll();
-    window.addEventListener('scroll', handleWindowScroll, { passive: true });
-    return () => {
-      window.removeEventListener('scroll', handleWindowScroll);
-    };
-  }, [handleWindowScroll]);
-
-  useEffect(() => {
-    setMobileMenuOpen(false);
-    handleWindowScroll();
-  }, [location.pathname, location.search, location.hash, handleWindowScroll]);
+  const [mobileOpen, setMobileOpen] = useState(false);
 
   return (
-    <header
-      className={`fixed top-0 inset-x-0 z-50 transition-all duration-300 ${
-        useLightHeader
-          ? 'bg-[#F9F6F0]/95 backdrop-blur-md border-b border-[#10281E]/10 shadow-sm'
-          : 'bg-gradient-to-b from-[#08150F]/80 via-[#08150F]/45 to-transparent border-b border-white/10'
-      }`}
-    >
-      {/* Top Scroll Progress Line */}
-      <div className="h-[2px] w-full bg-transparent overflow-hidden">
-        <div
-          className="h-full bg-[#D49A45] transition-all duration-150 ease-out"
-          style={{ width: `${scrollProgress}%` }}
-        />
-      </div>
-
-      {/* Main Navigation Bar */}
-      <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8">
-        <div
-          className={`flex items-center justify-between transition-all duration-300 ${
-            isScrolled ? 'h-16 sm:h-18' : 'h-20 sm:h-22'
-          }`}
+    <header className="sticky top-0 z-50 bg-white/95 backdrop-blur-md border-b border-slate-100">
+      <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 h-[76px] flex items-center justify-between gap-8">
+        <Link
+          to="/"
+          className="focus:outline-none focus-visible:ring-2 focus-visible:ring-[#225D2B] rounded-lg shrink-0"
+          aria-label="Sanduwara Lanka Home"
+          onClick={() => setMobileOpen(false)}
         >
+          <BrandMark size="md" />
+        </Link>
+
+        {/* Desktop Nav */}
+        <nav
+          className="hidden md:flex items-center gap-7 lg:gap-8"
+          aria-label="Primary Navigation"
+        >
+          {NAV_LINKS.map((item) => (
+            <NavLink
+              key={item.to}
+              to={item.to}
+              end={item.end}
+              className={({ isActive }) =>
+                `relative py-2 text-[13px] whitespace-nowrap shrink-0 transition-colors ${
+                  isActive
+                    ? 'text-[#225D2B] font-semibold after:content-[""] after:absolute after:left-0 after:right-0 after:bottom-0 after:h-[2px] after:bg-[#225D2B] after:rounded-full'
+                    : 'text-[#526157] hover:text-[#142419] font-medium'
+                }`
+              }
+            >
+              {item.label}
+            </NavLink>
+          ))}
+        </nav>
+
+        {/* Right Primary CTA */}
+        <div className="hidden md:flex items-center shrink-0">
           <Link
-            to="/"
-            onClick={() => setMobileMenuOpen(false)}
-            className="group focus:outline-none focus-visible:ring-2 focus-visible:ring-[#10281E] rounded-xl"
-            aria-label="Sanduwara Lanka (PVT) LTD Home"
+            to="/contact"
+            className="bg-[#225D2B] hover:bg-[#194720] text-white text-xs font-semibold px-5 py-2.5 rounded-full inline-flex items-center gap-2 transition-colors whitespace-nowrap shrink-0 shadow-xs"
           >
-            <BrandMark
-              theme={useLightHeader ? 'light' : 'dark'}
-              compact={isScrolled}
-            />
+            <span>Get a Quote</span>
+            <span aria-hidden="true">→</span>
           </Link>
-
-          {/* Desktop Navigation */}
-          <nav className="hidden lg:flex items-center gap-1" aria-label="Main Navigation">
-            {NAV_LINKS.map((item) => (
-              <NavLink
-                key={item.path}
-                to={item.path}
-                end={item.exact}
-                className={({ isActive }) => {
-                  const baseClasses = useLightHeader
-                    ? 'px-4 py-2 rounded-xl text-sm font-medium text-[#1C2A21]/85 hover:text-[#10281E] hover:bg-[#10281E]/5 transition-all'
-                    : 'px-4 py-2 rounded-xl text-sm font-medium text-[#F9F6F0]/90 hover:text-white hover:bg-white/10 transition-all';
-                  const activeClasses = isActive
-                    ? useLightHeader
-                      ? 'bg-[#10281E]/10 text-[#10281E] font-semibold'
-                      : 'bg-white/15 text-white font-semibold'
-                    : '';
-                  return `${baseClasses} ${activeClasses}`;
-                }}
-              >
-                {item.label}
-              </NavLink>
-            ))}
-          </nav>
-
-          {/* Desktop CTA Actions */}
-          <div className="hidden lg:flex items-center gap-3">
-            <a
-              href={`https://wa.me/${BUSINESS_INFO.phones[0].whatsapp}`}
-              target="_blank"
-              rel="noopener noreferrer"
-              className={`inline-flex items-center gap-2 px-3.5 py-2.5 rounded-xl text-xs font-semibold transition-all ${
-                useLightHeader
-                  ? 'border border-[#10281E]/20 text-[#10281E] hover:bg-[#10281E]/5'
-                  : 'border border-white/25 text-[#F9F6F0] hover:bg-white/10 backdrop-blur-sm'
-              }`}
-            >
-              <MatIcon className="!w-4 !h-4 !text-[16px] text-[#1E8E5A]">chat</MatIcon>
-              <span>WhatsApp</span>
-            </a>
-            <Link
-              to="/contact"
-              className={`inline-flex items-center gap-2 px-4 py-2.5 rounded-xl text-sm font-semibold transition-all shadow-sm ${
-                useLightHeader
-                  ? 'bg-[#10281E] text-[#F9F6F0] hover:bg-[#193B2D]'
-                  : 'bg-[#D49A45] text-[#0D2118] hover:bg-[#DFAA5B]'
-              }`}
-            >
-              <MatIcon className="!w-4 !h-4 !text-[16px]">request_quote</MatIcon>
-              <span>Request Quotation</span>
-            </Link>
-          </div>
-
-          {/* Mobile Hamburger Button */}
-          <button
-            type="button"
-            onClick={() => setMobileMenuOpen((prev) => !prev)}
-            className={`lg:hidden inline-flex items-center justify-center p-2.5 rounded-xl border transition-colors ${
-              useLightHeader
-                ? 'border-[#10281E]/15 text-[#10281E] hover:bg-[#10281E]/5'
-                : 'border-white/25 text-[#F9F6F0] hover:bg-white/10'
-            }`}
-            aria-expanded={mobileMenuOpen}
-            aria-label="Toggle navigation menu"
-          >
-            <MatIcon>{mobileMenuOpen ? 'close' : 'menu'}</MatIcon>
-          </button>
         </div>
+
+        {/* Mobile Menu Button */}
+        <button
+          type="button"
+          onClick={() => setMobileOpen((prev) => !prev)}
+          className="md:hidden inline-flex items-center justify-center p-2.5 rounded-lg text-[#142419] hover:bg-[#F2F5EE] focus:outline-none"
+          aria-expanded={mobileOpen}
+          aria-label="Toggle navigation menu"
+        >
+          {mobileOpen ? (
+            <svg
+              className="w-5 h-5"
+              viewBox="0 0 24 24"
+              fill="none"
+              stroke="currentColor"
+              strokeWidth="2"
+            >
+              <line x1="18" y1="6" x2="6" y2="18" />
+              <line x1="6" y1="6" x2="18" y2="18" />
+            </svg>
+          ) : (
+            <svg
+              className="w-5 h-5"
+              viewBox="0 0 24 24"
+              fill="none"
+              stroke="currentColor"
+              strokeWidth="2"
+            >
+              <line x1="3" y1="6" x2="21" y2="6" />
+              <line x1="3" y1="12" x2="21" y2="12" />
+              <line x1="3" y1="18" x2="21" y2="18" />
+            </svg>
+          )}
+        </button>
       </div>
 
       {/* Mobile Drawer */}
-      {mobileMenuOpen && (
-        <div className="lg:hidden border-t border-[#10281E]/10 bg-[#F9F6F0] px-4 pt-3 pb-6 shadow-xl">
-          <nav className="flex flex-col gap-1" aria-label="Mobile Navigation">
-            {NAV_LINKS.map((item) => (
-              <NavLink
-                key={item.path}
-                to={item.path}
-                end={item.exact}
-                onClick={() => setMobileMenuOpen(false)}
-                className={({ isActive }) =>
-                  `flex items-center justify-between px-4 py-3 rounded-xl text-base font-medium text-[#1C2A21] hover:bg-[#10281E]/5 transition-colors ${
-                    isActive ? 'bg-[#10281E]/8 text-[#10281E] font-semibold' : ''
-                  }`
-                }
-              >
-                <span>{item.label}</span>
-                <MatIcon className="!w-4 !h-4 !text-[16px] opacity-50">
-                  arrow_forward_ios
-                </MatIcon>
-              </NavLink>
-            ))}
-          </nav>
-
-          <div className="mt-4 pt-4 border-t border-[#10281E]/10 grid grid-cols-1 sm:grid-cols-2 gap-2.5">
+      {mobileOpen && (
+        <div className="md:hidden bg-white border-b border-slate-100 px-4 pt-2 pb-5 space-y-1.5">
+          {NAV_LINKS.map((item) => (
+            <NavLink
+              key={item.to}
+              to={item.to}
+              end={item.end}
+              onClick={() => setMobileOpen(false)}
+              className={({ isActive }) =>
+                `block px-3.5 py-2.5 rounded-lg text-sm font-medium ${
+                  isActive
+                    ? 'bg-[#F2F5EE] text-[#225D2B] font-semibold'
+                    : 'text-[#526157] hover:bg-slate-50'
+                }`
+              }
+            >
+              {item.label}
+            </NavLink>
+          ))}
+          <div className="pt-2">
             <Link
               to="/contact"
-              onClick={() => setMobileMenuOpen(false)}
-              className="inline-flex items-center justify-center gap-2 px-4 py-3 rounded-xl bg-[#10281E] text-[#F9F6F0] text-sm font-semibold"
+              onClick={() => setMobileOpen(false)}
+              className="w-full bg-[#225D2B] hover:bg-[#194720] text-white text-xs font-semibold px-5 py-3 rounded-full inline-flex items-center justify-center gap-2 transition-colors"
             >
-              <MatIcon className="!w-4 !h-4 !text-[18px]">request_quote</MatIcon>
-              <span>Request Quotation</span>
+              <span>Get a Quote</span>
+              <span aria-hidden="true">→</span>
             </Link>
-            <a
-              href={`https://wa.me/${BUSINESS_INFO.phones[0].whatsapp}`}
-              target="_blank"
-              rel="noopener noreferrer"
-              className="inline-flex items-center justify-center gap-2 px-4 py-3 rounded-xl border border-[#10281E]/20 text-[#10281E] text-sm font-semibold"
-            >
-              <MatIcon className="!w-4 !h-4 !text-[18px] text-[#1E8E5A]">chat</MatIcon>
-              <span>WhatsApp Direct</span>
-            </a>
           </div>
         </div>
       )}
+      {/* GSAP Scroll Progress Bar */}
+      <div
+        data-gsap="scroll-progress"
+        className="h-[2.5px] w-full bg-[#225D2B] origin-left scale-x-0 pointer-events-none"
+        aria-hidden="true"
+      />
     </header>
   );
 };

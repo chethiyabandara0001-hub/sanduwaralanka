@@ -1,805 +1,467 @@
-import React, { useEffect, useMemo, useState } from 'react';
-import { Link, useSearchParams } from 'react-router-dom';
-import { MatIcon } from '../components/MatIcon';
-import { LocationMapSection } from '../components/LocationMapSection';
-import { BUSINESS_INFO } from '../lib/catalog';
-import {
-  buildMailtoInquiryUrl,
-  buildWhatsAppInquiryUrl,
-  type InquiryFormPayload,
-} from '../lib/inquiry';
+import React, { useEffect, useState } from 'react';
+import { useSearchParams } from 'react-router';
+import { CONTACT_INFO, MATERIALS } from '../lib/catalog';
 import { useFirebase } from '../hooks/useFirebase';
 import { useGsapPage } from '../hooks/useGsapPage';
-import { useDocumentTitle } from '../hooks/useDocumentTitle';
-
-interface FieldTouched {
-  fullName: boolean;
-  countryRegion: boolean;
-  email: boolean;
-  phoneWhatsApp: boolean;
-  messageSpecifications: boolean;
-}
+import { useSeo } from '../hooks/useSeo';
+import type { InquiryFormPayload } from '../types';
 
 export const ContactPage: React.FC = () => {
-  useDocumentTitle('Contact & Request a Quotation | Sanduwara Lanka (PVT) LTD');
-  const pageRef = useGsapPage<HTMLElement>();
-  const [searchParams] = useSearchParams();
-  const firebase = useFirebase();
-
-  const [fullName, setFullName] = useState('');
-  const [companyName, setCompanyName] = useState('');
-  const [countryRegion, setCountryRegion] = useState('Sri Lanka');
-  const [email, setEmail] = useState('');
-  const [phoneWhatsApp, setPhoneWhatsApp] = useState('');
-  const [requiredQuantity, setRequiredQuantity] = useState('');
-  const [deliveryDestination, setDeliveryDestination] = useState('');
-  const [messageSpecifications, setMessageSpecifications] = useState('');
-
-  const [touched, setTouched] = useState<FieldTouched>({
-    fullName: false,
-    countryRegion: false,
-    email: false,
-    phoneWhatsApp: false,
-    messageSpecifications: false,
+  useSeo({
+    title: 'Contact Us | Sanduwara Lanka Coconut Raw Materials',
+    description:
+      'Request a quotation or inquire about coconut husks, coir fibre, and husk chips supply from Sanduwara Lanka.',
+    canonicalPath: '/contact',
   });
 
-  const [selectedMaterials, setSelectedMaterials] = useState<string[]>([
-    'Raw Coconut Husks',
-  ]);
-  const [materialError, setMaterialError] = useState(false);
+  const pageRef = useGsapPage<HTMLDivElement>();
+  const [searchParams] = useSearchParams();
+  const { submitQuotationInquiry, liveCatalogMaterials } = useFirebase();
 
-  const [submitting, setSubmitting] = useState(false);
-  const [submitError, setSubmitError] = useState('');
-  const [submittedRecord, setSubmittedRecord] = useState<{
-    referenceCode: string;
-    payload: InquiryFormPayload;
-  } | null>(null);
+  const materialOptions =
+    liveCatalogMaterials.length > 0 ? liveCatalogMaterials : MATERIALS;
 
-  const materialOptions = useMemo(() => {
-    const names = firebase.liveCatalogMaterials.map((m) => m.name);
-    if (!names.includes('Custom / Mixed Material Order')) {
-      names.push('Custom / Mixed Material Order');
-    }
-    return names;
-  }, [firebase.liveCatalogMaterials]);
+  const initialMaterial = searchParams.get('material') || 'Coconut Husks';
+
+  const [form, setForm] = useState<InquiryFormPayload>({
+    fullName: '',
+    companyName: '',
+    countryRegion: 'Sri Lanka',
+    email: '',
+    phoneWhatsApp: '',
+    productsInterested: [initialMaterial],
+    requiredQuantity: '',
+    deliveryDestination: '',
+    messageSpecifications: '',
+  });
 
   useEffect(() => {
-    const preselectedProduct = searchParams.get('product');
-    if (preselectedProduct && materialOptions.includes(preselectedProduct)) {
-      setSelectedMaterials([preselectedProduct]);
-      setMaterialError(false);
+    const preselected = searchParams.get('material');
+    if (preselected) {
+      setForm((prev) => ({
+        ...prev,
+        productsInterested: [preselected],
+      }));
     }
-  }, [searchParams, materialOptions]);
+  }, [searchParams]);
 
-  const isSelected = (material: string): boolean => {
-    return selectedMaterials.includes(material);
-  };
+  const [submitting, setSubmitting] = useState(false);
+  const [submittedRef, setSubmittedRef] = useState<string | null>(null);
+  const [errorMsg, setErrorMsg] = useState<string | null>(null);
 
-  const toggleMaterial = (material: string) => {
-    setSelectedMaterials((current) => {
-      if (current.includes(material)) {
-        return current.filter((m) => m !== material);
-      }
-      setMaterialError(false);
-      return [...current, material];
-    });
-  };
-
-  const isEmailValid = (val: string) => /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(val.trim());
-
-  const showFieldError = (field: keyof FieldTouched): boolean => {
-    if (!touched[field]) return false;
-    switch (field) {
-      case 'fullName':
-        return fullName.trim().length < 2 || fullName.trim().length > 120;
-      case 'countryRegion':
-        return countryRegion.trim().length < 2 || countryRegion.trim().length > 100;
-      case 'email':
-        return !isEmailValid(email) || email.trim().length > 160;
-      case 'phoneWhatsApp':
-        return phoneWhatsApp.trim().length < 6 || phoneWhatsApp.trim().length > 40;
-      case 'messageSpecifications':
-        return (
-          messageSpecifications.trim().length < 10 ||
-          messageSpecifications.trim().length > 3000
-        );
+  const handleChange = (
+    e: React.ChangeEvent<
+      HTMLInputElement | HTMLSelectElement | HTMLTextAreaElement
+    >
+  ) => {
+    const { name, value } = e.target;
+    if (name === 'productInterest') {
+      setForm((prev) => ({
+        ...prev,
+        productsInterested: [value],
+      }));
+      return;
     }
+    setForm((prev) => ({ ...prev, [name]: value }));
   };
-
-  const handleSignInToTrack = async () => {
-    const signedUser = await firebase.signInWithGoogle();
-    if (signedUser) {
-      if (!fullName && signedUser.displayName) {
-        setFullName(signedUser.displayName);
-      }
-      if (!email && signedUser.email) {
-        setEmail(signedUser.email);
-      }
-    }
-  };
-
-  const buildCurrentPayload = (): InquiryFormPayload => ({
-    fullName,
-    companyName,
-    countryRegion,
-    email,
-    phoneWhatsApp,
-    productsInterested: selectedMaterials,
-    requiredQuantity,
-    deliveryDestination,
-    messageSpecifications,
-  });
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
-    setSubmitError('');
+    setErrorMsg(null);
 
-    setTouched({
-      fullName: true,
-      countryRegion: true,
-      email: true,
-      phoneWhatsApp: true,
-      messageSpecifications: true,
-    });
-
-    if (selectedMaterials.length === 0) {
-      setMaterialError(true);
+    if (
+      !form.fullName.trim() ||
+      !form.email.trim() ||
+      !form.phoneWhatsApp.trim()
+    ) {
+      setErrorMsg('Please fill in your name, email address, and phone number.');
       return;
     }
 
-    const isFormValid =
-      fullName.trim().length >= 2 &&
-      fullName.trim().length <= 120 &&
-      countryRegion.trim().length >= 2 &&
-      countryRegion.trim().length <= 100 &&
-      isEmailValid(email) &&
-      email.trim().length <= 160 &&
-      phoneWhatsApp.trim().length >= 6 &&
-      phoneWhatsApp.trim().length <= 40 &&
-      messageSpecifications.trim().length >= 10 &&
-      messageSpecifications.trim().length <= 3000;
-
-    if (!isFormValid) {
-      return;
-    }
-
-    const payload = buildCurrentPayload();
     setSubmitting(true);
-
     try {
-      const result = await firebase.submitQuotationInquiry(payload, '/contact');
-      setSubmittedRecord({
-        referenceCode: result.referenceCode,
-        payload,
-      });
+      const result = await submitQuotationInquiry(form, '/contact');
+      setSubmittedRef(result.referenceCode);
     } catch (err) {
-      const message =
+      setErrorMsg(
         err instanceof Error
           ? err.message
-          : 'Unable to submit your inquiry right now. Please try again or reach us via WhatsApp.';
-      setSubmitError(message);
+          : 'Unable to submit inquiry right now. Please reach us directly via WhatsApp.'
+      );
     } finally {
       setSubmitting(false);
     }
   };
 
-  const startAnotherInquiry = () => {
-    setSubmittedRecord(null);
-    setMessageSpecifications('');
-    setRequiredQuantity('');
-    setTouched((prev) => ({ ...prev, messageSpecifications: false }));
-  };
-
-  const getWhatsAppConfirmationUrl = (): string => {
-    if (!submittedRecord) return '';
-    return buildWhatsAppInquiryUrl(
-      submittedRecord.payload,
-      submittedRecord.referenceCode
-    );
-  };
-
-  const getMailtoConfirmationUrl = (): string => {
-    if (!submittedRecord) return '';
-    return buildMailtoInquiryUrl(
-      submittedRecord.payload,
-      submittedRecord.referenceCode
-    );
-  };
-
   return (
-    <main ref={pageRef} className="pt-20 sm:pt-24">
-      {/* HEADER */}
-      <section className="py-14 sm:py-18 px-4 sm:px-6 lg:px-8 bg-[#10281E] text-[#F9F6F0] border-b border-white/10">
-        <div className="max-w-7xl mx-auto flex flex-col lg:flex-row lg:items-end justify-between gap-6">
-          <div className="max-w-3xl space-y-4">
-            <span
-              data-gsap="hero-badge"
-              className="inline-flex items-center gap-2 px-3.5 py-1.5 rounded-full bg-white/10 border border-[#D49A45]/40 text-xs font-semibold uppercase tracking-[0.16em] text-[#F3C37A]"
-            >
-              <MatIcon className="!w-4 !h-4 !text-[15px]">support_agent</MatIcon>
-              <span>Direct Trade &amp; Quotation Desk</span>
-            </span>
-
-            <h1
-              data-gsap="hero-title"
-              className="text-3xl sm:text-5xl font-display font-semibold text-white leading-tight"
-            >
-              Contact Sanduwara Lanka &amp; Request a Supply Quotation.
-            </h1>
-
-            <p
-              data-gsap="hero-subtitle"
-              className="text-base sm:text-lg text-[#EFE8DC]/85 leading-relaxed"
-            >
-              Share your required materials, grading specifications, and volume below, or
-              reach our Dambadeniya, Kurunegala team directly by phone, WhatsApp, or
-              email.
-            </p>
+    <div ref={pageRef} className="bg-white text-[#142419]">
+      {/* Hero Header */}
+      <section className="bg-[#F9FAF6] pt-14 pb-16 border-b border-slate-100">
+        <div className="max-w-5xl mx-auto px-4 sm:px-6 lg:px-8 text-center">
+          <div
+            data-gsap="hero-badge"
+            className="inline-flex items-center justify-center gap-2.5 text-xs font-semibold text-[#225D2B] mb-3"
+          >
+            <span className="w-6 h-[1.5px] bg-[#225D2B]" aria-hidden="true" />
+            <span>Contact Us</span>
+            <span className="w-6 h-[1.5px] bg-[#225D2B]" aria-hidden="true" />
           </div>
 
-          <div className="shrink-0">
-            <Link
-              to="/inquiries"
-              className="inline-flex items-center gap-2 px-4 py-2.5 rounded-xl bg-white/10 hover:bg-white/15 border border-white/20 text-xs font-semibold text-[#F9F6F0] transition-colors"
-            >
-              <MatIcon className="!w-4 !h-4 !text-[16px] text-[#D49A45]">
-                history
-              </MatIcon>
-              <span>View Saved Inquiries</span>
-            </Link>
-          </div>
+          <h1
+            data-gsap="hero-title"
+            className="font-display text-3xl sm:text-5xl font-semibold text-[#142419] leading-[1.12] tracking-tight"
+          >
+            Request a{' '}
+            <em className="italic text-[#225D2B] font-medium">Quotation</em>
+          </h1>
+
+          <p
+            data-gsap="hero-subtitle"
+            className="mt-4 text-xs sm:text-sm text-[#526157] max-w-xl mx-auto leading-relaxed"
+          >
+            Tell us what you need. We&apos;ll help you understand product
+            availability, quantities, and pricing.
+          </p>
         </div>
       </section>
 
-      {/* MAIN CONTACT GRID: LEFT DIRECT CHANNELS + RIGHT QUOTATION FORM */}
-      <section className="py-16 sm:py-20 px-4 sm:px-6 lg:px-8">
-        <div className="max-w-7xl mx-auto grid grid-cols-1 lg:grid-cols-12 gap-10 lg:gap-12 items-start">
-          {/* LEFT COLUMN: VERIFIED CONTACT CHANNELS */}
-          <div className="lg:col-span-5 space-y-6">
-            <div className="rounded-3xl bg-white border border-[#10281E]/12 p-7 sm:p-8 warm-card-shadow space-y-6">
-              <div className="space-y-2">
-                <span className="text-xs font-semibold uppercase tracking-[0.16em] text-[#8C5828]">
-                  Direct Contact Details
+      {/* Main Content */}
+      <section className="py-16 lg:py-24 bg-white">
+        <div className="max-w-6xl mx-auto px-4 sm:px-6 lg:px-8">
+          <div
+            data-gsap="split-row"
+            className="grid grid-cols-1 lg:grid-cols-12 gap-12"
+          >
+            {/* Left Direct Contact Info */}
+            <div data-gsap-col="left" className="lg:col-span-5 space-y-6">
+              <div>
+                <span className="text-xs font-semibold text-[#225D2B] block mb-2">
+                  Direct Communication
                 </span>
-                <h2 className="text-2xl font-display font-semibold text-[#10281E]">
-                  {BUSINESS_INFO.companyName}
+                <h2 className="font-display text-2xl sm:text-3xl font-semibold text-[#142419] tracking-tight">
+                  Get in Touch Directly
                 </h2>
-                <p className="text-xs sm:text-sm text-[#485E50] leading-relaxed">
-                  Our sales and yard operations team responds promptly to local and
-                  international trade inquiries.
+                <p className="mt-2.5 text-xs sm:text-sm text-[#526157] leading-relaxed">
+                  We respond promptly to product inquiries, sample discussions,
+                  and commercial supply requests.
                 </p>
               </div>
 
-              <div className="space-y-5 pt-2 border-t border-[#10281E]/10 text-sm">
-                {/* Address */}
-                <div className="flex items-start gap-3.5">
-                  <div className="w-10 h-10 rounded-xl bg-[#10281E]/8 text-[#10281E] flex items-center justify-center shrink-0">
-                    <MatIcon className="!w-5 !h-5 !text-[20px] text-[#8C5828]">
-                      place
-                    </MatIcon>
-                  </div>
-                  <div>
-                    <span className="text-xs font-semibold uppercase tracking-wider text-[#485E50] block">
-                      Office &amp; Sourcing Yard
-                    </span>
-                    <p className="font-semibold text-[#10281E] mt-0.5">
-                      {BUSINESS_INFO.addressLine1}
-                    </p>
-                    <p className="text-[#1C2A21]">
-                      {BUSINESS_INFO.district}, {BUSINESS_INFO.country}
-                    </p>
-                  </div>
+              <div className="space-y-4 pt-2">
+                <div className="p-5 rounded-2xl bg-[#F2F5EE] border border-[#225D2B]/10">
+                  <span className="text-[11px] font-bold uppercase tracking-wider text-[#526157] block">
+                    Email
+                  </span>
+                  <a
+                    href={`mailto:${CONTACT_INFO.email}`}
+                    className="mt-1 text-sm font-bold text-[#142419] hover:text-[#225D2B] transition-colors block"
+                  >
+                    {CONTACT_INFO.email}
+                  </a>
                 </div>
 
-                {/* Phone Numbers */}
-                <div className="flex items-start gap-3.5">
-                  <div className="w-10 h-10 rounded-xl bg-[#10281E]/8 text-[#10281E] flex items-center justify-center shrink-0">
-                    <MatIcon className="!w-5 !h-5 !text-[20px] text-[#8C5828]">
-                      call
-                    </MatIcon>
-                  </div>
-                  <div className="space-y-1.5">
-                    <span className="text-xs font-semibold uppercase tracking-wider text-[#485E50] block">
-                      Direct Telephone &amp; WhatsApp
-                    </span>
-                    {BUSINESS_INFO.phones.map((phone) => (
-                      <div key={phone.raw} className="flex items-center gap-2">
-                        <a
-                          href={`tel:${phone.raw}`}
-                          className="font-semibold text-[#10281E] hover:text-[#8C5828] transition-colors"
-                        >
-                          {phone.display}
-                        </a>
-                        <span className="text-xs text-[#485E50]">· {phone.label}</span>
-                      </div>
-                    ))}
-                  </div>
-                </div>
-
-                {/* Email */}
-                <div className="flex items-start gap-3.5">
-                  <div className="w-10 h-10 rounded-xl bg-[#10281E]/8 text-[#10281E] flex items-center justify-center shrink-0">
-                    <MatIcon className="!w-5 !h-5 !text-[20px] text-[#8C5828]">
-                      mail
-                    </MatIcon>
-                  </div>
+                <div className="p-5 rounded-2xl bg-[#F2F5EE] border border-[#225D2B]/10 space-y-2.5">
                   <div>
-                    <span className="text-xs font-semibold uppercase tracking-wider text-[#485E50] block">
-                      Email Inquiries
+                    <span className="text-[11px] font-bold uppercase tracking-wider text-[#526157] block">
+                      Contact Number
                     </span>
                     <a
-                      href={`mailto:${BUSINESS_INFO.email}`}
-                      className="font-semibold text-[#10281E] hover:text-[#8C5828] transition-colors break-all mt-0.5 block"
+                      href={CONTACT_INFO.phoneHref}
+                      className="mt-1 text-sm font-bold text-[#142419] hover:text-[#225D2B] transition-colors block"
                     >
-                      {BUSINESS_INFO.email}
+                      {CONTACT_INFO.phoneDisplay}
+                    </a>
+                  </div>
+                  <div className="pt-2 border-t border-[#142419]/10">
+                    <span className="text-[11px] font-bold uppercase tracking-wider text-[#526157] block">
+                      WhatsApp
+                    </span>
+                    <a
+                      href={CONTACT_INFO.whatsappUrl}
+                      target="_blank"
+                      rel="noopener noreferrer"
+                      className="mt-1 text-sm font-bold text-[#142419] hover:text-[#225D2B] transition-colors block"
+                    >
+                      {CONTACT_INFO.whatsappDisplay}
+                    </a>
+                  </div>
+                  <div className="pt-1">
+                    <a
+                      href={CONTACT_INFO.whatsappUrl}
+                      target="_blank"
+                      rel="noopener noreferrer"
+                      className="bg-[#225D2B] hover:bg-[#194720] text-white text-xs font-semibold px-5 py-2.5 rounded-full inline-flex items-center gap-2 transition-colors"
+                    >
+                      <span>Chat on WhatsApp</span>
+                      <span aria-hidden="true">→</span>
                     </a>
                   </div>
                 </div>
 
-                {/* Business Hours */}
-                <div className="flex items-start gap-3.5">
-                  <div className="w-10 h-10 rounded-xl bg-[#10281E]/8 text-[#10281E] flex items-center justify-center shrink-0">
-                    <MatIcon className="!w-5 !h-5 !text-[20px] text-[#8C5828]">
-                      schedule
-                    </MatIcon>
-                  </div>
-                  <div>
-                    <span className="text-xs font-semibold uppercase tracking-wider text-[#485E50] block">
-                      Operating Hours
-                    </span>
-                    <p className="text-[#1C2A21] text-xs sm:text-sm mt-0.5">
-                      {BUSINESS_INFO.businessHours}
-                    </p>
-                  </div>
-                </div>
-              </div>
-
-              {/* Instant Action Buttons */}
-              <div className="pt-4 border-t border-[#10281E]/10 grid grid-cols-1 sm:grid-cols-2 gap-3">
-                <a
-                  href={`https://wa.me/${BUSINESS_INFO.phones[0].whatsapp}`}
-                  target="_blank"
-                  rel="noopener noreferrer"
-                  className="inline-flex items-center justify-center gap-2 px-4 py-3 rounded-xl bg-[#1E8E5A] hover:bg-[#197A4D] text-white text-xs font-semibold transition-colors"
-                >
-                  <MatIcon className="!w-4 !h-4 !text-[17px]">chat</MatIcon>
-                  <span>Chat on WhatsApp</span>
-                </a>
-
-                <a
-                  href={`tel:${BUSINESS_INFO.phones[0].raw}`}
-                  className="inline-flex items-center justify-center gap-2 px-4 py-3 rounded-xl bg-[#10281E] hover:bg-[#193B2D] text-[#F9F6F0] text-xs font-semibold transition-colors"
-                >
-                  <MatIcon className="!w-4 !h-4 !text-[17px]">call</MatIcon>
-                  <span>Call {BUSINESS_INFO.phones[0].display}</span>
-                </a>
-              </div>
-            </div>
-
-            {/* Optional Account Sync Card for buyers who want to track inquiries */}
-            <div className="rounded-2xl bg-[#EFE8DC]/75 border border-[#10281E]/10 p-6 space-y-3">
-              <div className="flex items-center justify-between gap-3">
-                <div className="flex items-center gap-2.5">
-                  <MatIcon className="!w-5 !h-5 !text-[20px] text-[#10281E]">
-                    verified_user
-                  </MatIcon>
-                  <h3 className="text-sm font-display font-semibold text-[#10281E]">
-                    Trade Buyer Inquiry Tracking
-                  </h3>
-                </div>
-                {firebase.user && (
-                  <span className="px-2.5 py-0.5 rounded-full bg-[#1E8E5A]/15 text-[#10281E] text-[11px] font-semibold">
-                    Signed In
+                <div className="p-5 rounded-2xl bg-[#F2F5EE] border border-[#225D2B]/10">
+                  <span className="text-[11px] font-bold uppercase tracking-wider text-[#526157] block">
+                    Operations Location
                   </span>
-                )}
-              </div>
-
-              {firebase.user ? (
-                <p className="text-xs text-[#485E50] leading-relaxed">
-                  Signed in as{' '}
-                  <strong className="text-[#10281E]">{firebase.user.email}</strong>. Any
-                  quotation requests you submit will be linked to your account so you can
-                  review them anytime under{' '}
-                  <Link to="/inquiries" className="underline font-semibold text-[#10281E]">
-                    Saved Inquiries
-                  </Link>
-                  .
-                </p>
-              ) : (
-                <>
-                  <p className="text-xs text-[#485E50] leading-relaxed">
-                    You can submit a quotation request immediately without an account, or
-                    sign in with Google first to keep a permanent history of your submitted
-                    inquiries.
+                  <p className="mt-1 text-sm font-bold text-[#142419]">
+                    {CONTACT_INFO.location}
                   </p>
-                  <button
-                    type="button"
-                    onClick={handleSignInToTrack}
-                    className="inline-flex items-center gap-2 px-3.5 py-2 rounded-xl bg-white hover:bg-[#10281E] text-[#10281E] hover:text-white border border-[#10281E]/15 text-xs font-semibold transition-colors"
-                  >
-                    <MatIcon className="!w-4 !h-4 !text-[16px]">login</MatIcon>
-                    <span>Sign in with Google to Track Inquiries</span>
-                  </button>
-                </>
-              )}
+                  <p className="mt-1 text-xs text-[#526157]">
+                    {CONTACT_INFO.businessHours}
+                  </p>
+                </div>
+              </div>
             </div>
-          </div>
 
-          {/* RIGHT COLUMN: QUOTATION INQUIRY FORM */}
-          <div className="lg:col-span-7">
-            <div className="rounded-3xl bg-white border border-[#10281E]/12 p-7 sm:p-10 warm-card-shadow">
-              {submittedRecord ? (
-                /* SUBMISSION CONFIRMATION STATE */
-                <div className="space-y-6 py-4">
-                  <div className="inline-flex items-center gap-2 px-3.5 py-1.5 rounded-full bg-[#1E8E5A]/15 text-[#10281E] text-xs font-semibold">
-                    <MatIcon className="!w-4 !h-4 !text-[17px] text-[#1E8E5A]">
-                      check_circle
-                    </MatIcon>
-                    <span>Quotation Inquiry Recorded</span>
-                  </div>
-
-                  <div className="space-y-2">
-                    <h2 className="text-2xl sm:text-3xl font-display font-semibold text-[#10281E]">
-                      Thank You, {submittedRecord.payload.fullName}.
-                    </h2>
-                    <p className="text-sm text-[#485E50] leading-relaxed">
-                      Your quotation request has been logged with reference ID{' '}
-                      <strong className="px-2 py-0.5 rounded bg-[#EFE8DC] text-[#10281E] font-mono">
-                        {submittedRecord.referenceCode}
-                      </strong>
-                      . Our team in Kurunegala will review your specifications and respond
-                      shortly.
+            {/* Right Quotation Form */}
+            <div data-gsap-col="right" className="lg:col-span-7">
+              <div className="p-6 sm:p-8 lg:p-10 rounded-3xl bg-white border border-slate-200/80 soft-card-shadow">
+                {submittedRef ? (
+                  <div className="py-8 text-center space-y-4">
+                    <div className="w-12 h-12 rounded-full bg-[#E1ECDB] text-[#225D2B] flex items-center justify-center mx-auto font-bold">
+                      ✓
+                    </div>
+                    <h3 className="font-display text-2xl font-semibold text-[#142419]">
+                      Inquiry Received
+                    </h3>
+                    <p className="text-xs sm:text-sm text-[#526157] max-w-md mx-auto leading-relaxed">
+                      Thank you for contacting Sanduwara Lanka. Your reference
+                      code is{' '}
+                      <span className="font-bold text-[#225D2B]">
+                        {submittedRef}
+                      </span>
+                      . Our team will review your requirements and get back to
+                      you shortly.
                     </p>
-                  </div>
-
-                  {/* Summary Box */}
-                  <div className="rounded-2xl bg-[#F9F6F0] border border-[#10281E]/10 p-5 space-y-2.5 text-xs sm:text-sm">
-                    <div className="flex justify-between gap-2">
-                      <span className="text-[#485E50]">Reference ID:</span>
-                      <span className="font-mono font-semibold text-[#10281E]">
-                        {submittedRecord.referenceCode}
-                      </span>
-                    </div>
-                    <div className="flex justify-between gap-2">
-                      <span className="text-[#485E50]">Materials Requested:</span>
-                      <span className="font-semibold text-[#10281E] text-right">
-                        {submittedRecord.payload.productsInterested.join(', ')}
-                      </span>
-                    </div>
-                    <div className="flex justify-between gap-2">
-                      <span className="text-[#485E50]">Contact Email / Phone:</span>
-                      <span className="font-medium text-[#10281E] text-right">
-                        {submittedRecord.payload.email} ·{' '}
-                        {submittedRecord.payload.phoneWhatsApp}
-                      </span>
-                    </div>
-                  </div>
-
-                  {/* Optional Immediate Follow-Up Actions */}
-                  <div className="space-y-3 pt-2">
-                    <p className="text-xs font-semibold uppercase tracking-wider text-[#8C5828]">
-                      Want Immediate Priority Response?
-                    </p>
-                    <div className="flex flex-wrap items-center gap-3">
+                    <div className="pt-4 flex flex-wrap items-center justify-center gap-3">
+                      <button
+                        type="button"
+                        onClick={() => setSubmittedRef(null)}
+                        className="bg-[#F2F5EE] hover:bg-[#E1ECDB] text-[#142419] text-xs font-semibold px-5 py-2.5 rounded-full transition-colors"
+                      >
+                        Submit Another Inquiry
+                      </button>
                       <a
-                        href={getWhatsAppConfirmationUrl()}
+                        href={CONTACT_INFO.whatsappUrl}
                         target="_blank"
                         rel="noopener noreferrer"
-                        className="inline-flex items-center gap-2 px-5 py-3.5 rounded-xl bg-[#1E8E5A] hover:bg-[#18774B] text-white text-xs sm:text-sm font-semibold transition-colors shadow-sm"
+                        className="bg-[#225D2B] hover:bg-[#194720] text-white text-xs font-semibold px-5 py-2.5 rounded-full transition-colors"
                       >
-                        <MatIcon className="!w-4 !h-4 !text-[18px]">chat</MatIcon>
-                        <span>Send Reference via WhatsApp Now</span>
-                      </a>
-
-                      <a
-                        href={getMailtoConfirmationUrl()}
-                        className="inline-flex items-center gap-2 px-5 py-3.5 rounded-xl border border-[#10281E]/20 hover:bg-[#10281E]/5 text-[#10281E] text-xs sm:text-sm font-semibold transition-colors"
-                      >
-                        <MatIcon className="!w-4 !h-4 !text-[18px]">mail</MatIcon>
-                        <span>Open Pre-Filled Email</span>
+                        Follow Up on WhatsApp
                       </a>
                     </div>
                   </div>
+                ) : (
+                  <form onSubmit={handleSubmit} className="space-y-5">
+                    <h3 className="font-display text-2xl font-semibold text-[#142419]">
+                      Send a Quotation Inquiry
+                    </h3>
 
-                  <div className="pt-4 border-t border-[#10281E]/10 flex items-center justify-between">
-                    <button
-                      type="button"
-                      onClick={startAnotherInquiry}
-                      className="text-xs font-semibold text-[#10281E] hover:text-[#8C5828] inline-flex items-center gap-1"
-                    >
-                      <MatIcon className="!w-4 !h-4 !text-[15px]">add</MatIcon>
-                      <span>Submit Another Quotation Request</span>
-                    </button>
+                    {errorMsg && (
+                      <div className="p-3.5 rounded-xl bg-red-50 border border-red-200 text-xs text-red-700">
+                        {errorMsg}
+                      </div>
+                    )}
 
-                    <Link
-                      to="/inquiries"
-                      className="text-xs font-semibold text-[#8C5828] hover:underline"
-                    >
-                      View Inquiry History →
-                    </Link>
-                  </div>
-                </div>
-              ) : (
-                /* QUOTATION REQUEST FORM */
-                <form onSubmit={handleSubmit} className="space-y-6" noValidate>
-                  <div className="space-y-1.5 border-b border-[#10281E]/10 pb-5">
-                    <span className="text-xs font-semibold uppercase tracking-[0.16em] text-[#8C5828]">
-                      Product &amp; Supply Inquiry Form
-                    </span>
-                    <h2 className="text-2xl font-display font-semibold text-[#10281E]">
-                      Request a Trade Quotation
-                    </h2>
-                    <p className="text-xs sm:text-sm text-[#485E50]">
-                      Fields marked with <span className="text-[#8C5828] font-bold">*</span>{' '}
-                      are required.
-                    </p>
-                  </div>
-
-                  {submitError && (
-                    <div
-                      className="rounded-xl bg-red-50 border border-red-200 p-4 text-xs sm:text-sm text-red-800 flex items-start gap-2.5"
-                      role="alert"
-                    >
-                      <MatIcon className="!w-4 !h-4 !text-[18px] text-red-600 mt-0.5 shrink-0">
-                        error_outline
-                      </MatIcon>
-                      <span>{submitError}</span>
-                    </div>
-                  )}
-
-                  {/* Row 1: Full Name & Company Name */}
-                  <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
-                    <div>
-                      <label
-                        htmlFor="fullName"
-                        className="block text-xs font-semibold text-[#10281E] mb-1.5"
-                      >
-                        Full Name <span className="text-[#8C5828]">*</span>
-                      </label>
-                      <input
-                        id="fullName"
-                        type="text"
-                        value={fullName}
-                        onChange={(e) => setFullName(e.target.value)}
-                        onBlur={() => setTouched((t) => ({ ...t, fullName: true }))}
-                        placeholder="Your full name"
-                        className="w-full px-4 py-3 rounded-xl bg-[#F9F6F0] border border-[#10281E]/15 text-sm text-[#1C2A21] focus:outline-none focus:ring-2 focus:ring-[#10281E]"
-                      />
-                      {showFieldError('fullName') && (
-                        <p className="mt-1 text-xs text-red-700">
-                          Please enter your full name.
-                        </p>
-                      )}
-                    </div>
-
-                    <div>
-                      <label
-                        htmlFor="companyName"
-                        className="block text-xs font-semibold text-[#10281E] mb-1.5"
-                      >
-                        Company / Organization
-                      </label>
-                      <input
-                        id="companyName"
-                        type="text"
-                        value={companyName}
-                        onChange={(e) => setCompanyName(e.target.value)}
-                        placeholder="Company or business name (optional)"
-                        className="w-full px-4 py-3 rounded-xl bg-[#F9F6F0] border border-[#10281E]/15 text-sm text-[#1C2A21] focus:outline-none focus:ring-2 focus:ring-[#10281E]"
-                      />
-                    </div>
-                  </div>
-
-                  {/* Row 2: Country/Region, Email, Phone/WhatsApp */}
-                  <div className="grid grid-cols-1 sm:grid-cols-3 gap-4">
-                    <div>
-                      <label
-                        htmlFor="countryRegion"
-                        className="block text-xs font-semibold text-[#10281E] mb-1.5"
-                      >
-                        Country / Region <span className="text-[#8C5828]">*</span>
-                      </label>
-                      <input
-                        id="countryRegion"
-                        type="text"
-                        value={countryRegion}
-                        onChange={(e) => setCountryRegion(e.target.value)}
-                        onBlur={() => setTouched((t) => ({ ...t, countryRegion: true }))}
-                        placeholder="e.g. Sri Lanka, UAE, Japan"
-                        className="w-full px-4 py-3 rounded-xl bg-[#F9F6F0] border border-[#10281E]/15 text-sm text-[#1C2A21] focus:outline-none focus:ring-2 focus:ring-[#10281E]"
-                      />
-                      {showFieldError('countryRegion') && (
-                        <p className="mt-1 text-xs text-red-700">Required field.</p>
-                      )}
-                    </div>
-
-                    <div>
-                      <label
-                        htmlFor="email"
-                        className="block text-xs font-semibold text-[#10281E] mb-1.5"
-                      >
-                        Email Address <span className="text-[#8C5828]">*</span>
-                      </label>
-                      <input
-                        id="email"
-                        type="email"
-                        value={email}
-                        onChange={(e) => setEmail(e.target.value)}
-                        onBlur={() => setTouched((t) => ({ ...t, email: true }))}
-                        placeholder="you@company.com"
-                        className="w-full px-4 py-3 rounded-xl bg-[#F9F6F0] border border-[#10281E]/15 text-sm text-[#1C2A21] focus:outline-none focus:ring-2 focus:ring-[#10281E]"
-                      />
-                      {showFieldError('email') && (
-                        <p className="mt-1 text-xs text-red-700">
-                          Enter a valid email address.
-                        </p>
-                      )}
-                    </div>
-
-                    <div>
-                      <label
-                        htmlFor="phoneWhatsApp"
-                        className="block text-xs font-semibold text-[#10281E] mb-1.5"
-                      >
-                        Phone / WhatsApp <span className="text-[#8C5828]">*</span>
-                      </label>
-                      <input
-                        id="phoneWhatsApp"
-                        type="tel"
-                        value={phoneWhatsApp}
-                        onChange={(e) => setPhoneWhatsApp(e.target.value)}
-                        onBlur={() => setTouched((t) => ({ ...t, phoneWhatsApp: true }))}
-                        placeholder="+94 77 ..."
-                        className="w-full px-4 py-3 rounded-xl bg-[#F9F6F0] border border-[#10281E]/15 text-sm text-[#1C2A21] focus:outline-none focus:ring-2 focus:ring-[#10281E]"
-                      />
-                      {showFieldError('phoneWhatsApp') && (
-                        <p className="mt-1 text-xs text-red-700">
-                          Enter a valid contact number.
-                        </p>
-                      )}
-                    </div>
-                  </div>
-
-                  {/* Row 3: Materials Interested In (Multi-select pills) */}
-                  <div>
-                    <span className="block text-xs font-semibold text-[#10281E] mb-2">
-                      Material(s) Required <span className="text-[#8C5828]">*</span>
-                      <span className="font-normal text-[#485E50] ml-1">
-                        (Select one or more)
-                      </span>
-                    </span>
-                    <div className="flex flex-wrap gap-2">
-                      {materialOptions.map((material) => (
-                        <button
-                          key={material}
-                          type="button"
-                          onClick={() => toggleMaterial(material)}
-                          className={`inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl text-xs font-semibold border transition-all ${
-                            isSelected(material)
-                              ? 'bg-[#10281E] text-[#F9F6F0] border-[#10281E] shadow-sm'
-                              : 'bg-[#F9F6F0] text-[#1C2A21] border-[#10281E]/15 hover:border-[#10281E]/40'
-                          }`}
+                    <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
+                      <div>
+                        <label
+                          htmlFor="fullName"
+                          className="block text-xs font-semibold text-[#142419] mb-1.5"
                         >
-                          <MatIcon className="!w-3.5 !h-3.5 !text-[14px]">
-                            {isSelected(material) ? 'check_box' : 'check_box_outline_blank'}
-                          </MatIcon>
-                          <span>{material}</span>
-                        </button>
-                      ))}
-                    </div>
-                    {materialError && (
-                      <p className="mt-1.5 text-xs text-red-700">
-                        Please select at least one material category.
-                      </p>
-                    )}
-                  </div>
+                          Full Name *
+                        </label>
+                        <input
+                          id="fullName"
+                          name="fullName"
+                          type="text"
+                          required
+                          value={form.fullName}
+                          onChange={handleChange}
+                          placeholder="Your name"
+                          className="w-full rounded-xl border border-slate-200 px-3.5 py-2.5 text-xs text-[#142419] focus:outline-none focus:border-[#225D2B]"
+                        />
+                      </div>
 
-                  {/* Row 4: Estimated Quantity & Delivery Destination */}
-                  <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
+                      <div>
+                        <label
+                          htmlFor="companyName"
+                          className="block text-xs font-semibold text-[#142419] mb-1.5"
+                        >
+                          Company Name
+                        </label>
+                        <input
+                          id="companyName"
+                          name="companyName"
+                          type="text"
+                          value={form.companyName}
+                          onChange={handleChange}
+                          placeholder="Your business or organization"
+                          className="w-full rounded-xl border border-slate-200 px-3.5 py-2.5 text-xs text-[#142419] focus:outline-none focus:border-[#225D2B]"
+                        />
+                      </div>
+                    </div>
+
+                    <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
+                      <div>
+                        <label
+                          htmlFor="email"
+                          className="block text-xs font-semibold text-[#142419] mb-1.5"
+                        >
+                          Email Address *
+                        </label>
+                        <input
+                          id="email"
+                          name="email"
+                          type="email"
+                          required
+                          value={form.email}
+                          onChange={handleChange}
+                          placeholder="you@example.com"
+                          className="w-full rounded-xl border border-slate-200 px-3.5 py-2.5 text-xs text-[#142419] focus:outline-none focus:border-[#225D2B]"
+                        />
+                      </div>
+
+                      <div>
+                        <label
+                          htmlFor="phoneWhatsApp"
+                          className="block text-xs font-semibold text-[#142419] mb-1.5"
+                        >
+                          Phone / WhatsApp Number *
+                        </label>
+                        <input
+                          id="phoneWhatsApp"
+                          name="phoneWhatsApp"
+                          type="tel"
+                          required
+                          value={form.phoneWhatsApp}
+                          onChange={handleChange}
+                          placeholder="+94 78 949 5130"
+                          className="w-full rounded-xl border border-slate-200 px-3.5 py-2.5 text-xs text-[#142419] focus:outline-none focus:border-[#225D2B]"
+                        />
+                      </div>
+                    </div>
+
+                    <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
+                      <div>
+                        <label
+                          htmlFor="productInterest"
+                          className="block text-xs font-semibold text-[#142419] mb-1.5"
+                        >
+                          Material Required *
+                        </label>
+                        <select
+                          id="productInterest"
+                          name="productInterest"
+                          value={form.productsInterested[0] || 'Coconut Husks'}
+                          onChange={handleChange}
+                          className="w-full rounded-xl border border-slate-200 px-3.5 py-2.5 text-xs text-[#142419] bg-white focus:outline-none focus:border-[#225D2B]"
+                        >
+                          {materialOptions.map((m) => (
+                            <option key={m.slug} value={m.name}>
+                              {m.name}
+                            </option>
+                          ))}
+                          <option value="Multiple Coconut Raw Materials">
+                            Multiple Coconut Raw Materials
+                          </option>
+                        </select>
+                      </div>
+
+                      <div>
+                        <label
+                          htmlFor="requiredQuantity"
+                          className="block text-xs font-semibold text-[#142419] mb-1.5"
+                        >
+                          Estimated Quantity
+                        </label>
+                        <input
+                          id="requiredQuantity"
+                          name="requiredQuantity"
+                          type="text"
+                          value={form.requiredQuantity}
+                          onChange={handleChange}
+                          placeholder="e.g., 5 MT, 1 lorry load, 20ft container"
+                          className="w-full rounded-xl border border-slate-200 px-3.5 py-2.5 text-xs text-[#142419] focus:outline-none focus:border-[#225D2B]"
+                        />
+                      </div>
+                    </div>
+
+                    <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
+                      <div>
+                        <label
+                          htmlFor="countryRegion"
+                          className="block text-xs font-semibold text-[#142419] mb-1.5"
+                        >
+                          Country / Region
+                        </label>
+                        <input
+                          id="countryRegion"
+                          name="countryRegion"
+                          type="text"
+                          value={form.countryRegion}
+                          onChange={handleChange}
+                          placeholder="Sri Lanka"
+                          className="w-full rounded-xl border border-slate-200 px-3.5 py-2.5 text-xs text-[#142419] focus:outline-none focus:border-[#225D2B]"
+                        />
+                      </div>
+
+                      <div>
+                        <label
+                          htmlFor="deliveryDestination"
+                          className="block text-xs font-semibold text-[#142419] mb-1.5"
+                        >
+                          Delivery Destination
+                        </label>
+                        <input
+                          id="deliveryDestination"
+                          name="deliveryDestination"
+                          type="text"
+                          value={form.deliveryDestination}
+                          onChange={handleChange}
+                          placeholder="City, Port, or Yard Collection"
+                          className="w-full rounded-xl border border-slate-200 px-3.5 py-2.5 text-xs text-[#142419] focus:outline-none focus:border-[#225D2B]"
+                        />
+                      </div>
+                    </div>
+
                     <div>
                       <label
-                        htmlFor="requiredQuantity"
-                        className="block text-xs font-semibold text-[#10281E] mb-1.5"
+                        htmlFor="messageSpecifications"
+                        className="block text-xs font-semibold text-[#142419] mb-1.5"
                       >
-                        Estimated Quantity / Order Frequency
+                        Inquiry Details &amp; Specifications *
                       </label>
-                      <input
-                        id="requiredQuantity"
-                        type="text"
-                        value={requiredQuantity}
-                        onChange={(e) => setRequiredQuantity(e.target.value)}
-                        placeholder="e.g. 10 tons, 500 bales, monthly load"
-                        className="w-full px-4 py-3 rounded-xl bg-[#F9F6F0] border border-[#10281E]/15 text-sm text-[#1C2A21] focus:outline-none focus:ring-2 focus:ring-[#10281E]"
+                      <textarea
+                        id="messageSpecifications"
+                        name="messageSpecifications"
+                        rows={4}
+                        required
+                        value={form.messageSpecifications}
+                        onChange={handleChange}
+                        placeholder="Share your required specifications, preferred delivery schedule, and destination."
+                        className="w-full rounded-xl border border-slate-200 px-3.5 py-2.5 text-xs text-[#142419] focus:outline-none focus:border-[#225D2B]"
                       />
                     </div>
 
-                    <div>
-                      <label
-                        htmlFor="deliveryDestination"
-                        className="block text-xs font-semibold text-[#10281E] mb-1.5"
-                      >
-                        Delivery Destination or Yard Collection
-                      </label>
-                      <input
-                        id="deliveryDestination"
-                        type="text"
-                        value={deliveryDestination}
-                        onChange={(e) => setDeliveryDestination(e.target.value)}
-                        placeholder="e.g. Yard pickup, Colombo, Export Port"
-                        className="w-full px-4 py-3 rounded-xl bg-[#F9F6F0] border border-[#10281E]/15 text-sm text-[#1C2A21] focus:outline-none focus:ring-2 focus:ring-[#10281E]"
-                      />
-                    </div>
-                  </div>
-
-                  {/* Row 5: Detailed Message / Specifications */}
-                  <div>
-                    <label
-                      htmlFor="messageSpecifications"
-                      className="block text-xs font-semibold text-[#10281E] mb-1.5"
-                    >
-                      Grade, Moisture, Packing &amp; Inquiry Details{' '}
-                      <span className="text-[#8C5828]">*</span>
-                    </label>
-                    <textarea
-                      id="messageSpecifications"
-                      rows={4}
-                      value={messageSpecifications}
-                      onChange={(e) => setMessageSpecifications(e.target.value)}
-                      onBlur={() =>
-                        setTouched((t) => ({ ...t, messageSpecifications: true }))
-                      }
-                      placeholder="Please describe your preferred grading, moisture level, packing format (bales, bags, loose bulk), and timeline..."
-                      className="w-full px-4 py-3 rounded-xl bg-[#F9F6F0] border border-[#10281E]/15 text-sm text-[#1C2A21] focus:outline-none focus:ring-2 focus:ring-[#10281E]"
-                    />
-                    {showFieldError('messageSpecifications') && (
-                      <p className="mt-1 text-xs text-red-700">
-                        Please provide at least 10 characters of specification or inquiry
-                        details.
-                      </p>
-                    )}
-                  </div>
-
-                  {/* Submit Button */}
-                  <div className="pt-2 flex flex-col sm:flex-row sm:items-center justify-between gap-4">
                     <button
                       type="submit"
                       disabled={submitting}
-                      className="inline-flex items-center justify-center gap-2.5 px-7 py-4 rounded-xl bg-[#10281E] hover:bg-[#193B2D] disabled:opacity-60 text-[#F9F6F0] text-sm font-semibold transition-all shadow-sm"
+                      className="w-full bg-[#225D2B] hover:bg-[#194720] disabled:opacity-60 text-white text-xs font-semibold px-6 py-3.5 rounded-full inline-flex items-center justify-center gap-2 transition-colors shadow-xs"
                     >
-                      <MatIcon className="!w-4 !h-4 !text-[18px]">send</MatIcon>
                       <span>
                         {submitting
-                          ? 'Recording Quotation Request...'
-                          : 'Submit Quotation Inquiry'}
+                          ? 'Submitting Inquiry...'
+                          : 'Request a Quotation'}
                       </span>
+                      <span aria-hidden="true">→</span>
                     </button>
-
-                    <span className="text-xs text-[#485E50]">
-                      Direct response via email, phone, or WhatsApp.
-                    </span>
-                  </div>
-                </form>
-              )}
+                  </form>
+                )}
+              </div>
             </div>
           </div>
         </div>
       </section>
-
-      {/* LOCATION MAP SECTION */}
-      <section className="pb-20 px-4 sm:px-6 lg:px-8">
-        <div className="max-w-7xl mx-auto space-y-6">
-          <div className="space-y-2">
-            <span className="text-xs font-semibold uppercase tracking-[0.16em] text-[#8C5828]">
-              Yard Location &amp; Directions
-            </span>
-            <h2 className="text-2xl sm:text-3xl font-display font-semibold text-[#10281E]">
-              Find Us in Dambadeniya, Kurunegala
-            </h2>
-          </div>
-
-          <LocationMapSection />
-        </div>
-      </section>
-    </main>
+    </div>
   );
 };

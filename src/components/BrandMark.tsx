@@ -1,47 +1,53 @@
 import React from 'react';
 
 interface BrandMarkProps {
-  theme?: 'dark' | 'light';
-  compact?: boolean;
+  light?: boolean;
+  showSubtitle?: boolean;
+  size?: 'sm' | 'md' | 'lg';
+  className?: string;
 }
 
+const SIZE_CLASSES: Record<NonNullable<BrandMarkProps['size']>, string> = {
+  sm: 'w-9 h-9',
+  md: 'w-11 h-11',
+  lg: 'w-14 h-14',
+};
+
 export const BrandMark: React.FC<BrandMarkProps> = ({
-  theme = 'light',
-  compact = false,
+  light = false,
+  showSubtitle = false,
+  size = 'md',
+  className = '',
 }) => {
   return (
-    <div className="inline-flex items-center gap-3 select-none">
-      <div
-        className={`relative flex items-center justify-center rounded-xl overflow-hidden border transition-transform duration-300 group-hover:scale-[1.03] shadow-sm ${
-          theme === 'dark'
-            ? 'border-[#D49A45]/45 bg-[#0A1E15]'
-            : 'border-[#10281E]/15 bg-[#10281E]'
-        } ${compact ? 'w-10 h-10' : 'w-11 h-11'}`}
-      >
-        <img
-          src="/assets/logo/sanduwara-emblem.svg"
-          alt="Sanduwara Lanka Emblem"
-          width="44"
-          height="44"
-          className="w-full h-full object-cover"
-        />
-      </div>
-
-      <div className="flex flex-col leading-tight">
+    <div
+      className={`inline-flex items-center gap-3 select-none whitespace-nowrap shrink-0 ${className}`}
+    >
+      <img
+        src="/assets/logo/sanduwara-logo.png"
+        alt="Sanduwara Lanka Pvt Ltd"
+        referrerPolicy="no-referrer"
+        className={`${SIZE_CLASSES[size]} rounded-full object-contain shrink-0 shadow-xs`}
+      />
+      <div className="flex flex-col leading-none">
         <span
-          className={`font-display font-semibold tracking-tight ${
-            theme === 'dark' ? 'text-[#F9F6F0]' : 'text-[#10281E]'
-          } ${compact ? 'text-base sm:text-lg' : 'text-lg sm:text-xl'}`}
+          className={`font-display ${
+            size === 'lg' ? 'text-xl' : 'text-lg'
+          } font-semibold tracking-tight ${
+            light ? 'text-white' : 'text-[#142419]'
+          }`}
         >
           Sanduwara Lanka
         </span>
-        <span
-          className={`text-[10px] sm:text-[11px] uppercase tracking-[0.18em] font-medium ${
-            theme === 'dark' ? 'text-[#D49A45]' : 'text-[#8C5828]'
-          }`}
-        >
-          (PVT) LTD · Kurunegala
-        </span>
+        {showSubtitle && (
+          <span
+            className={`text-[11px] font-medium mt-1 tracking-wide ${
+              light ? 'text-[#9EC496]' : 'text-[#526157]'
+            }`}
+          >
+            Pvt Ltd · Natural World
+          </span>
+        )}
       </div>
     </div>
   );

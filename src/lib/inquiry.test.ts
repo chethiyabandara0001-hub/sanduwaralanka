@@ -55,9 +55,9 @@ describe('Inquiry Utilities', () => {
     expect(body).toContain('Raw Coconut Husks, Coir Fibre (Brown & Bristle Fibre)');
 
     const waUrl = buildWhatsAppInquiryUrl(samplePayload, ref);
-    expect(waUrl.startsWith('https://wa.me/94773285728?text=')).toBe(true);
+    expect(waUrl.startsWith('https://wa.me/94773555007?text=')).toBe(true);
 
     const mailUrl = buildMailtoInquiryUrl(samplePayload, ref);
-    expect(mailUrl.startsWith('mailto:sanduwaralanka@gmail.com?subject=')).toBe(true);
+    expect(mailUrl.startsWith('mailto:Cnishamal@gmail.com?subject=')).toBe(true);
   });
 });

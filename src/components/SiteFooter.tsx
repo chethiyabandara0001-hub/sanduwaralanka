@@ -1,194 +1,199 @@
 import React from 'react';
-import { Link } from 'react-router-dom';
+import { Link, NavLink } from 'react-router';
 import { BrandMark } from './BrandMark';
-import { MatIcon } from './MatIcon';
-import { BUSINESS_INFO } from '../lib/catalog';
-import { useFirebase } from '../hooks/useFirebase';
+import { CONTACT_INFO } from '../lib/catalog';
+
+const EXPLORE_LINKS = [
+  { label: 'Home', to: '/' },
+  { label: 'Products', to: '/products' },
+  { label: 'About Us', to: '/about' },
+  { label: 'Our Process', to: '/process' },
+  { label: 'Contact', to: '/contact' },
+];
+
+const MATERIAL_LINKS = [
+  { label: 'Coconut Husks', to: '/products#coconut-husks' },
+  { label: 'Coconut Coir Fibre', to: '/products#coconut-coir-fibre' },
+  { label: 'Coconut Husk Chips', to: '/products#coconut-husk-chips' },
+  { label: 'Client Inquiries', to: '/inquiries' },
+  { label: 'Admin Portal', to: '/admin' },
+];
 
 export const SiteFooter: React.FC = () => {
-  const firebase = useFirebase();
-  const currentYear = new Date().getFullYear();
-
   return (
-    <footer className="bg-[#0D2118] text-[#EFE8DC] border-t border-white/10">
-      {/* Main Footer Grid */}
-      <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 pt-16 pb-12">
-        <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-12 gap-10 lg:gap-8">
-          {/* Column 1: Company Identity */}
+    <footer className="bg-[#0F2114] text-[#CBD5CE] border-t border-white/10">
+      <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 pt-16 pb-10">
+        {/* Main 4-Column Botanical Footer Grid */}
+        <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-12 gap-10 lg:gap-8 pb-12 border-b border-white/10">
+          {/* Brand Column */}
           <div className="lg:col-span-4 space-y-5">
-            <Link to="/" className="inline-block focus:outline-none">
-              <BrandMark theme="dark" />
+            <Link
+              to="/"
+              className="inline-block focus:outline-none focus-visible:ring-2 focus-visible:ring-[#88B87E] rounded-xl"
+            >
+              <BrandMark light showSubtitle size="lg" />
             </Link>
-            <p className="text-sm text-[#EFE8DC]/80 leading-relaxed max-w-sm">
-              Supplier of coconut husk, extracted coir fibre, coco pith, coconut husk
-              chips, and plantation-sourced agricultural raw materials from Dambadeniya,
-              Kurunegala, Sri Lanka.
+
+            <p className="text-sm text-[#B4C4B8] leading-relaxed max-w-sm">
+              Collecting and preparing natural coconut husks, sun-cured coir
+              fibre, and cut husk chips from Sri Lanka&apos;s Coconut Triangle
+              for commercial buyers worldwide.
             </p>
-            <div className="inline-flex items-center gap-2 px-3 py-1.5 rounded-lg bg-white/5 border border-white/10 text-xs text-[#D49A45]">
-              <MatIcon className="!w-4 !h-4 !text-[15px]">verified</MatIcon>
-              <span>Sourced from Sri Lanka’s Coconut Triangle</span>
+
+            <div className="pt-1 space-y-1 text-xs text-[#8FA495]">
+              <p className="font-medium text-[#D7E3DA]">
+                {CONTACT_INFO.location}
+              </p>
+              <p>{CONTACT_INFO.businessHours}</p>
             </div>
           </div>
 
-          {/* Column 2: Quick Navigation */}
-          <div className="lg:col-span-2 space-y-4">
-            <h3 className="text-xs font-semibold uppercase tracking-[0.18em] text-[#D49A45]">
-              Navigation
+          {/* Explore Column */}
+          <div className="lg:col-span-2 lg:pl-4">
+            <h3 className="font-sans text-xs font-semibold uppercase tracking-[0.14em] text-[#88B87E] mb-4">
+              Explore
             </h3>
-            <ul className="space-y-2.5 text-sm">
-              <li>
-                <Link
-                  to="/"
-                  className="text-[#EFE8DC]/80 hover:text-white transition-colors"
-                >
-                  Home
-                </Link>
-              </li>
-              <li>
-                <Link
-                  to="/products"
-                  className="text-[#EFE8DC]/80 hover:text-white transition-colors"
-                >
-                  Products &amp; Materials
-                </Link>
-              </li>
-              <li>
-                <Link
-                  to="/about"
-                  className="text-[#EFE8DC]/80 hover:text-white transition-colors"
-                >
-                  About Us
-                </Link>
-              </li>
-              <li>
-                <Link
-                  to="/process"
-                  className="text-[#EFE8DC]/80 hover:text-white transition-colors"
-                >
-                  Sourcing &amp; Process
-                </Link>
-              </li>
-              <li>
-                <Link
-                  to="/contact"
-                  className="text-[#EFE8DC]/80 hover:text-white transition-colors"
-                >
-                  Request Quotation
-                </Link>
-              </li>
-              <li>
-                <Link
-                  to="/inquiries"
-                  className="text-[#EFE8DC]/80 hover:text-white transition-colors"
-                >
-                  Track Saved Inquiries
-                </Link>
-              </li>
-              <li>
-                <Link
-                  to="/admin"
-                  className="inline-flex items-center gap-1.5 text-[#D49A45]/90 hover:text-[#D49A45] transition-colors font-medium"
-                >
-                  <MatIcon className="!w-3.5 !h-3.5 !text-[14px]">
-                    admin_panel_settings
-                  </MatIcon>
-                  <span>Admin Console</span>
-                </Link>
-              </li>
-            </ul>
+            <nav aria-label="Footer Navigation" className="space-y-2.5">
+              {EXPLORE_LINKS.map((item) => (
+                <div key={item.to}>
+                  <NavLink
+                    to={item.to}
+                    end={item.to === '/'}
+                    className={({ isActive }) =>
+                      `text-sm transition-colors inline-block ${
+                        isActive
+                          ? 'text-white font-semibold'
+                          : 'text-[#B4C4B8] hover:text-white'
+                      }`
+                    }
+                  >
+                    {item.label}
+                  </NavLink>
+                </div>
+              ))}
+            </nav>
           </div>
 
-          {/* Column 3: Core Materials */}
-          <div className="lg:col-span-3 space-y-4">
-            <h3 className="text-xs font-semibold uppercase tracking-[0.18em] text-[#D49A45]">
-              Supply Categories
+          {/* Materials & Portal Column */}
+          <div className="lg:col-span-3">
+            <h3 className="font-sans text-xs font-semibold uppercase tracking-[0.14em] text-[#88B87E] mb-4">
+              Materials &amp; Access
             </h3>
-            <ul className="space-y-2.5 text-sm">
-              {firebase.liveCatalogMaterials.map((item) => (
-                <li key={item.id}>
+            <ul className="space-y-2.5">
+              {MATERIAL_LINKS.map((item) => (
+                <li key={item.to}>
                   <Link
-                    to={`/products#${item.slug}`}
-                    className="text-[#EFE8DC]/80 hover:text-white transition-colors"
+                    to={item.to}
+                    className="text-sm text-[#B4C4B8] hover:text-white transition-colors inline-block"
                   >
-                    {item.name}
+                    {item.label}
                   </Link>
                 </li>
               ))}
             </ul>
           </div>
 
-          {/* Column 4: Direct Contact Details */}
+          {/* Direct Contact Column */}
           <div className="lg:col-span-3 space-y-4">
-            <h3 className="text-xs font-semibold uppercase tracking-[0.18em] text-[#D49A45]">
-              Office &amp; Yard Contact
+            <h3 className="font-sans text-xs font-semibold uppercase tracking-[0.14em] text-[#88B87E] mb-4">
+              Direct Contact
             </h3>
-            <ul className="space-y-3 text-sm text-[#EFE8DC]/85">
-              <li className="flex items-start gap-2.5">
-                <MatIcon className="!w-4 !h-4 !text-[17px] text-[#D49A45] mt-0.5 shrink-0">
-                  place
-                </MatIcon>
-                <div>
-                  <p className="font-medium text-white">{BUSINESS_INFO.companyName}</p>
-                  <p>{BUSINESS_INFO.addressLine1},</p>
-                  <p>
-                    {BUSINESS_INFO.district}, {BUSINESS_INFO.country}
-                  </p>
-                </div>
-              </li>
-              <li className="flex items-start gap-2.5">
-                <MatIcon className="!w-4 !h-4 !text-[17px] text-[#D49A45] mt-0.5 shrink-0">
-                  call
-                </MatIcon>
-                <div className="space-y-1">
-                  {BUSINESS_INFO.phones.map((phone) => (
-                    <a
-                      key={phone.raw}
-                      href={`tel:${phone.raw}`}
-                      className="block hover:text-white transition-colors"
-                    >
-                      {phone.display}
-                    </a>
-                  ))}
-                </div>
-              </li>
-              <li className="flex items-center gap-2.5">
-                <MatIcon className="!w-4 !h-4 !text-[17px] text-[#D49A45] shrink-0">
-                  mail
-                </MatIcon>
-                <a
-                  href={`mailto:${BUSINESS_INFO.email}`}
-                  className="hover:text-white transition-colors break-all"
+
+            <div className="space-y-2.5 text-sm">
+              <a
+                href={CONTACT_INFO.phoneHref}
+                className="flex items-center gap-2.5 text-[#E4ECE6] hover:text-[#88B87E] transition-colors font-medium"
+              >
+                <svg
+                  className="w-4 h-4 text-[#88B87E] shrink-0"
+                  viewBox="0 0 24 24"
+                  fill="none"
+                  stroke="currentColor"
+                  strokeWidth="1.9"
+                  strokeLinecap="round"
+                  strokeLinejoin="round"
+                  aria-hidden="true"
                 >
-                  {BUSINESS_INFO.email}
-                </a>
-              </li>
-            </ul>
+                  <path d="M22 16.92v3a2 2 0 0 1-2.18 2 19.79 19.79 0 0 1-8.63-3.07 19.5 19.5 0 0 1-6-6 19.79 19.79 0 0 1-3.07-8.67A2 2 0 0 1 4.11 2h3a2 2 0 0 1 2 1.72 12.84 12.84 0 0 0 .7 2.81 2 2 0 0 1-.45 2.11L8.09 9.91a16 16 0 0 0 6 6l1.27-1.27a2 2 0 0 1 2.11-.45 12.84 12.84 0 0 0 2.81.7A2 2 0 0 1 22 16.92z" />
+                </svg>
+                <span>{CONTACT_INFO.phoneDisplay}</span>
+              </a>
+
+              <a
+                href={CONTACT_INFO.whatsappUrl}
+                target="_blank"
+                rel="noopener noreferrer"
+                className="flex items-center gap-2.5 text-[#E4ECE6] hover:text-[#88B87E] transition-colors font-medium"
+              >
+                <svg
+                  className="w-4 h-4 text-[#88B87E] shrink-0"
+                  viewBox="0 0 24 24"
+                  fill="none"
+                  stroke="currentColor"
+                  strokeWidth="1.9"
+                  strokeLinecap="round"
+                  strokeLinejoin="round"
+                  aria-hidden="true"
+                >
+                  <path d="M21 15a2 2 0 0 1-2 2H7l-4 4V5a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2z" />
+                </svg>
+                <span>WhatsApp: {CONTACT_INFO.whatsappDisplay}</span>
+              </a>
+
+              <a
+                href={`mailto:${CONTACT_INFO.email}`}
+                className="flex items-center gap-2.5 text-[#E4ECE6] hover:text-[#88B87E] transition-colors font-medium break-all"
+              >
+                <svg
+                  className="w-4 h-4 text-[#88B87E] shrink-0"
+                  viewBox="0 0 24 24"
+                  fill="none"
+                  stroke="currentColor"
+                  strokeWidth="1.9"
+                  strokeLinecap="round"
+                  strokeLinejoin="round"
+                  aria-hidden="true"
+                >
+                  <rect x="2" y="4" width="20" height="16" rx="2" />
+                  <path d="m22 7-8.97 5.7a1.94 1.94 0 0 1-2.06 0L2 7" />
+                </svg>
+                <span>{CONTACT_INFO.email}</span>
+              </a>
+            </div>
+
+            <div className="pt-2">
+              <a
+                href={CONTACT_INFO.whatsappUrl}
+                target="_blank"
+                rel="noopener noreferrer"
+                className="inline-flex items-center justify-center gap-2 rounded-full bg-[#225D2B] hover:bg-[#2C7437] text-white text-xs font-semibold px-5 py-3 transition-colors whitespace-nowrap"
+              >
+                <span>Chat on WhatsApp</span>
+                <span aria-hidden="true">→</span>
+              </a>
+            </div>
           </div>
         </div>
-      </div>
 
-      {/* Bottom Legal Bar */}
-      <div className="border-t border-white/10 bg-[#091811]">
-        <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-5 flex flex-col sm:flex-row items-center justify-between gap-4 text-xs text-[#EFE8DC]/65">
-          <p>
-            © {currentYear} {BUSINESS_INFO.companyName}. All rights reserved. Kurunegala,
-            Sri Lanka.
-          </p>
-          <div className="flex items-center gap-5">
+        {/* Bottom Copyright & Legal Bar */}
+        <div className="pt-7 flex flex-col sm:flex-row items-center justify-between gap-4 text-xs text-[#8FA495]">
+          <p>© 2026 Sanduwara Lanka (Pvt) Ltd. All rights reserved.</p>
+
+          <div className="flex items-center gap-4">
             <Link
               to="/privacy-policy"
-              className="hover:text-[#EFE8DC] transition-colors"
+              className="hover:text-white transition-colors"
             >
               Privacy Policy
             </Link>
+            <span aria-hidden="true" className="text-white/20">
+              ·
+            </span>
             <Link
               to="/terms-of-service"
-              className="hover:text-[#EFE8DC] transition-colors"
+              className="hover:text-white transition-colors"
             >
               Terms of Service
-            </Link>
-            <Link to="/contact" className="hover:text-[#EFE8DC] transition-colors">
-              Trade Inquiries
             </Link>
           </div>
         </div>

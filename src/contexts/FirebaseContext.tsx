@@ -166,8 +166,8 @@ export const FirebaseProvider: React.FC<{ children: React.ReactNode }> = ({
   const [siteImages, setSiteImages] = useState<Record<string, SiteSectionImageRecord>>(
     {}
   );
-  const [siteImagesReady, setSiteImagesReady] = useState<boolean>(false);
-  const [materialsReady, setMaterialsReady] = useState<boolean>(false);
+  const [siteImagesReady, setSiteImagesReady] = useState<boolean>(true);
+  const [materialsReady, setMaterialsReady] = useState<boolean>(true);
 
   const [r2Status, setR2Status] = useState<R2StorageStatus>({
     configured: false,

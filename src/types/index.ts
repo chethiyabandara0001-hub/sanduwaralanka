@@ -45,10 +45,12 @@ export interface WhyChooseUsItem {
 }
 
 export interface ProcessStage {
+  step: string;
   stepNumber: string;
   title: string;
   subtitle: string;
   description: string;
+  detail: string;
   highlights: string[];
   image: string;
   imageAlt: string;
