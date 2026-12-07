@@ -111,21 +111,13 @@ export function animatePage(root: HTMLElement | null): () => void {
       if (heroVisuals.length) {
         tl.fromTo(
           heroVisuals,
+          { autoAlpha: 0 },
           {
-            x: 48,
-            scale: 1.08,
-            autoAlpha: 0,
-            clipPath: 'inset(0% 0% 0% 14%)',
-          },
-          {
-            x: 0,
-            scale: 1,
             autoAlpha: 1,
-            clipPath: 'inset(0% 0% 0% 0%)',
-            duration: 1.25,
-            ease: 'power3.out',
+            duration: 0.75,
+            ease: 'power2.out',
           },
-          0.1
+          0.08
         );
       }
 

@@ -14,10 +14,13 @@ for (const legacyDir of ['app', 'browser', 'server', 'cloudflare']) {
 
 mkdirSync(distDir, { recursive: true });
 
-// Ensure SPA fallback _redirects exists at root of dist/
+// Remove any invalid catch-all _redirects file (Cloudflare Workers rejects
+// `/* /index.html 200` with error 100324, while Cloudflare Pages automatically
+// serves /index.html for SPA routes when no 404.html is present, and Workers
+// uses `not_found_handling: "single-page-application"` in wrangler.jsonc).
 const redirectsPath = join(distDir, '_redirects');
-if (!existsSync(redirectsPath)) {
-  writeFileSync(redirectsPath, '/* /index.html 200\n', 'utf8');
+if (existsSync(redirectsPath)) {
+  rmSync(redirectsPath, { force: true });
 }
 
 // Configure Cloudflare Pages Functions routing so /api/* hits Pages Functions
@@ -39,4 +42,4 @@ if (!existsSync(indexHtmlPath)) {
   process.exit(1);
 }
 
-console.log('Cloudflare Pages static output prepared in dist/ (dist/index.html, dist/_redirects, dist/_routes.json).');
+console.log('Cloudflare static output prepared in dist/ (dist/index.html, dist/_routes.json).');

@@ -111,10 +111,7 @@ export const HomePage: React.FC = () => {
       {/* 1. HERO SECTION — Full Right-Half Highlighted Photograph with Left & Bottom Edge Fade */}
       <section className="relative overflow-hidden bg-[#F8FAF5] pt-0 pb-16 lg:pt-16 lg:pb-20">
         {/* Full Entire Right Half Photographic Layer */}
-        <div
-          data-gsap="hero-visual"
-          className="relative w-full h-[300px] sm:h-[380px] lg:absolute lg:inset-y-0 lg:right-0 lg:w-1/2 lg:h-full overflow-hidden"
-        >
+        <div className="relative w-full h-[300px] sm:h-[380px] lg:absolute lg:inset-y-0 lg:right-0 lg:w-1/2 lg:h-full overflow-hidden">
           <div
             data-gsap="parallax-frame"
             className="w-full h-full relative overflow-hidden"
