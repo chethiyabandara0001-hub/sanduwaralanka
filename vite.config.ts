@@ -138,7 +138,11 @@ function createLocalApiMiddleware() {
   });
 
   apiApp.get('/api/maps-config', (_req, res) => {
-    const apiKey = (process.env['GOOGLE_MAPS_PLATFORM_KEY'] || '').trim();
+    const apiKey = (
+      process.env['VITE_GOOGLE_MAPS_API_KEY'] ||
+      process.env['GOOGLE_MAPS_PLATFORM_KEY'] ||
+      ''
+    ).trim();
     const isValidKey =
       Boolean(apiKey) &&
       apiKey !== 'YOUR_API_KEY' &&

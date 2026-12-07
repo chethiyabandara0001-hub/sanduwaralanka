@@ -558,7 +558,7 @@ export async function saveMaterialAvailabilityRecord(
       slug,
       name: record.name.trim(),
       category: record.category.trim(),
-      filterCategory: record.filterCategory || 'Coconut Husk & Fibre',
+      filterCategory: record.filterCategory || 'Coconut Husks',
       shortTagline:
         record.shortTagline?.trim() ||
         `${record.category.trim()} sourced from Kurunegala, Sri Lanka.`,

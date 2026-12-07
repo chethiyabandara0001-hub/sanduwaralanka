@@ -20,11 +20,11 @@ export const BUSINESS_INFO = {
   shortName: 'Sanduwara Lanka',
   tagline: 'Natural Resources. Greater Value.',
   subTagline:
-    "Collecting and preparing coconut husks from Sri Lanka's coconut-growing regions to supply natural coconut husks, coir fibre, and husk chips for commercial buyers.",
-  addressLine1: 'Kospelawaththa, Ihala Kospela, Dambadeniya',
-  district: 'Kurunegala',
+    "Collecting and preparing coconut husks from Sri Lanka's coconut-growing regions to supply natural coconut husks and coconut husk chips for commercial buyers.",
+  addressLine1: 'Senanayaka Janapadaya, Kallanchiya, Rasnayakapura',
+  district: 'Nikawaratiya',
   country: 'Sri Lanka',
-  fullAddress: 'Kospelawaththa, Ihala Kospela, Dambadeniya, Kurunegala, Sri Lanka',
+  fullAddress: 'Senanayaka Janapadaya, Kallanchiya, Rasnayakapura, Nikawaratiya',
   regionDescription: "Sri Lanka's Coconut-Growing Regions",
   primaryPhoneDisplay: '+94 78 949 5130',
   primaryPhoneRaw: '+94789495130',
@@ -49,18 +49,17 @@ export const BUSINESS_INFO = {
   secondaryEmail: 'Cnishamal@gmail.com',
   businessHours: 'Monday – Saturday · 8:00 AM – 5:30 PM (Sri Lanka Standard Time)',
   coordinates: {
-    lat: 7.3679,
-    lng: 80.1489,
+    lat: 7.7506757,
+    lng: 80.0084763,
   },
   googleMapsEmbedUrl:
-    'https://maps.google.com/maps?q=Dambadeniya,%20Kurunegala,%20Sri%20Lanka&t=&z=12&ie=UTF8&iwloc=&output=embed',
+    'https://maps.google.com/maps?q=7.7506757,80.0084763&t=k&z=16&ie=UTF8&iwloc=&output=embed',
   googleMapsDirectUrl:
-    'https://www.google.com/maps/search/?api=1&query=Kospelawaththa,+Ihala+Kospela,+Dambadeniya,+Kurunegala,+Sri+Lanka',
+    "https://www.google.com/maps/place/7%C2%B045'02.4%22N+80%C2%B000'30.5%22E/@7.7506757,80.0059014,959m/data=!3m2!1e3!4b1!4m4!3m3!8m2!3d7.7506757!4d80.0084763?hl=en&entry=ttu&g_ep=EgoyMDI2MTIwMi4wIKXMDSoASAFQAw%3D%3D",
 } as const;
 
 export const SITE_IMAGES = {
   heroHusks: '/assets/images/bright_hero_husks_1796530132682.jpg',
-  coirFibre: '/assets/images/bright_coir_fibre_1796530134782.jpg',
   huskChips: '/assets/images/bright_husk_chips_1796530136257.jpg',
   plantationBanner: '/assets/images/bright_plantation_banner_1796530140043.jpg',
   supplyBales: '/assets/images/bright_supply_bales_1796530175815.jpg',
@@ -77,7 +76,7 @@ export const SITE_IMAGE_SLOTS: SiteImageSlotDefinition[] = [
     recommendedRatio: '16:10 Landscape (1600×1000)',
     defaultImage: SITE_IMAGES.heroHusks,
     defaultContentText:
-      "SRI LANKAN COCONUT RAW MATERIALS|From Coconut Husks to Valuable Natural Materials.|We collect and process coconut husks from Sri Lanka's coconut-growing regions, supplying quality coconut coir fibre, husks, and husk chips to businesses across the island and beyond.|Request a Quotation",
+      "SRI LANKAN COCONUT RAW MATERIALS|From Coconut Husks to Valuable Natural Materials.|We collect and process coconut husks from Sri Lanka's coconut-growing regions, supplying quality coconut husks and coconut husk chips to businesses across the island and beyond.|Request a Quotation",
     contentLabel: 'Hero Text (Kicker | Headline | Description | Primary CTA)',
     contentHint: 'Separate 4 parts using "|": Kicker | Main Headline | Description | Button Text',
   },
@@ -95,29 +94,16 @@ export const SITE_IMAGE_SLOTS: SiteImageSlotDefinition[] = [
     contentHint: 'Separate 4 parts using "|": Number | Title | Description | Link Label',
   },
   {
-    slotId: 'home_hero_slide_3',
-    page: 'Home',
-    section: 'Our Materials · 02 Coconut Coir Fibre',
-    title: '02 · Coconut Coir Fibre Feature Photo',
-    description: 'Second organic-framed material photo in the "Our Materials" section.',
-    recommendedRatio: '4:3 Landscape (1000×750)',
-    defaultImage: SITE_IMAGES.coirFibre,
-    defaultContentText:
-      '02|Coconut Coir Fibre|Natural coir fibres extracted from coconut husks, suitable for fibre processing, rope production, and horticultural applications.|Learn More',
-    contentLabel: 'Material 02 Text (Number | Title | Description | Link Label)',
-    contentHint: 'Separate 4 parts using "|": Number | Title | Description | Link Label',
-  },
-  {
     slotId: 'home_why_choose_main',
     page: 'Home',
-    section: 'Our Materials · 03 Coconut Husk Chips',
-    title: '03 · Coconut Husk Chips Feature Photo',
-    description: 'Third organic-framed material photo in the "Our Materials" section.',
+    section: 'Our Materials · 02 Coconut Husk Chips',
+    title: '02 · Coconut Husk Chips Feature Photo',
+    description: 'Second organic-framed material photo in the "Our Materials" section.',
     recommendedRatio: '4:3 Landscape (1000×750)',
     defaultImage: SITE_IMAGES.huskChips,
     defaultContentText:
-      '03|Coconut Husk Chips|Processed coconut husks supplied as chips for agricultural applications, growing media, horticulture, and related industries.|Learn More',
-    contentLabel: 'Material 03 Text (Number | Title | Description | Link Label)',
+      '02|Coconut Husk Chips|Processed coconut husks supplied as chips for agricultural applications, growing media, horticulture, and related industries.|Learn More',
+    contentLabel: 'Material 02 Text (Number | Title | Description | Link Label)',
     contentHint: 'Separate 4 parts using "|": Number | Title | Description | Link Label',
   },
   {
@@ -168,7 +154,7 @@ export const SITE_IMAGE_SLOTS: SiteImageSlotDefinition[] = [
     recommendedRatio: '4:3 Landscape (1000×750)',
     defaultImage: SITE_IMAGES.preparationYard,
     defaultContentText:
-      "RESOURCE UTILIZATION|Making More of Nature's Resources.|Coconut husks and coir are valuable natural materials. Through responsible collection and appropriate processing, these resources can support agricultural, horticultural, and industrial applications.",
+      "RESOURCE UTILIZATION|Making More of Nature's Resources.|Coconut husks and husk chips are valuable natural materials. Through responsible collection and appropriate processing, these resources support agricultural, horticultural, and commercial applications.",
     contentLabel: 'Section Text (Kicker | Headline | Description)',
     contentHint: 'Separate 3 parts with "|": Kicker | Headline | Description',
   },
@@ -192,7 +178,7 @@ export const SITE_IMAGE_SLOTS: SiteImageSlotDefinition[] = [
     title: 'Products & Materials Hero Image',
     description: 'Header image on the Products page.',
     recommendedRatio: '16:9 Landscape (1600×900)',
-    defaultImage: SITE_IMAGES.coirFibre,
+    defaultImage: SITE_IMAGES.huskChips,
     defaultContentText:
       'OUR MATERIALS|Natural Materials. Multiple Possibilities.|Discover coconut-based raw materials collected and supplied for businesses across Sri Lanka and beyond.',
     contentLabel: 'Banner Text (Eyebrow | Headline | Description)',
@@ -228,12 +214,12 @@ export const SITE_IMAGE_SLOTS: SiteImageSlotDefinition[] = [
     slotId: 'about_resource_2',
     page: 'About',
     section: 'Resource Utilization · Step 02',
-    title: '02 · Coir Fibre / Husk Chips',
+    title: '02 · Coconut Husk Chips',
     description: 'Second circular thumbnail and card in the Resource Utilization sequence.',
     recommendedRatio: '16:10 Landscape (800×500)',
-    defaultImage: SITE_IMAGES.coirFibre,
+    defaultImage: SITE_IMAGES.huskChips,
     defaultContentText:
-      'Coir Fibre / Husk Chips|Sorted and prepared into usable natural raw materials',
+      'Coconut Husk Chips|Sorted, cut, and sun-dried into usable natural raw materials',
     contentLabel: 'Card Text (Title | Description)',
     contentHint: 'Separate Title and Description using "|"',
   },
@@ -241,12 +227,12 @@ export const SITE_IMAGE_SLOTS: SiteImageSlotDefinition[] = [
     slotId: 'about_resource_3',
     page: 'About',
     section: 'Resource Utilization · Step 03',
-    title: '03 · Agricultural & Industrial Applications',
+    title: '03 · Agricultural & Horticultural Applications',
     description: 'Third circular thumbnail and card in the Resource Utilization sequence.',
     recommendedRatio: '16:10 Landscape (800×500)',
-    defaultImage: SITE_IMAGES.huskChips,
+    defaultImage: SITE_IMAGES.preparationYard,
     defaultContentText:
-      'Agricultural & Industrial Applications|Supporting horticulture, fibre processing, and commercial use',
+      'Agricultural & Horticultural Applications|Supporting nurseries, growing media, and commercial use',
     contentLabel: 'Card Text (Title | Description)',
     contentHint: 'Separate Title and Description using "|"',
   },
@@ -259,7 +245,7 @@ export const SITE_IMAGE_SLOTS: SiteImageSlotDefinition[] = [
     recommendedRatio: '4:3 Landscape (1200×900)',
     defaultImage: SITE_IMAGES.heroHusks,
     defaultContentText:
-      "Collection|Coconut husks are collected from relevant local sources in Sri Lanka's coconut-growing regions.|We work directly with coconut plantations and local collection networks across Sri Lanka's coconut-growing belt to gather matured coconut husks suited for fibre extraction and chip preparation.|Direct collection from Sri Lankan coconut plantations*Selection of matured husks from regional harvest lots*Reliable intake aligned with seasonal harvest cycles",
+      "Collection|Coconut husks are collected from relevant local sources in Sri Lanka's coconut-growing regions.|We work directly with coconut plantations and local collection networks across Sri Lanka's coconut-growing belt to gather matured coconut husks suited for bulk supply and chip preparation.|Direct collection from Sri Lankan coconut plantations*Selection of matured husks from regional harvest lots*Reliable intake aligned with seasonal harvest cycles",
     contentLabel: 'Stage 01 Text (Title | Subtitle | Description | Bullet1*Bullet2*Bullet3)',
     contentHint: 'Separate 4 parts with "|". Separate bullet points in the 4th part with "*"',
   },
@@ -272,7 +258,7 @@ export const SITE_IMAGE_SLOTS: SiteImageSlotDefinition[] = [
     recommendedRatio: '4:3 Landscape (1200×900)',
     defaultImage: SITE_IMAGES.preparationYard,
     defaultContentText:
-      'Preparation|Materials are sorted, cleaned, and prepared according to the actual services offered and customer requirements.|Raw coconut husks are sorted, seasoned, and processed into clean coir fibre and uniform coconut husk chips in open sun-drying yards to meet practical commercial requirements.|Careful sorting and cleaning of raw materials*Natural open-yard sun drying and moisture preparation*Separation into coconut husks, coir fibre, and husk chips',
+      'Preparation|Materials are sorted, cleaned, and prepared according to the actual services offered and customer requirements.|Raw coconut husks are sorted, seasoned, and processed into uniform coconut husk chips in open sun-drying yards to meet practical commercial requirements.|Careful sorting and cleaning of raw materials*Natural open-yard sun drying and moisture preparation*Separation into sorted coconut husks and uniform husk chips',
     contentLabel: 'Stage 02 Text (Title | Subtitle | Description | Bullet1*Bullet2*Bullet3)',
     contentHint: 'Separate 4 parts with "|". Separate bullet points in the 4th part with "*"',
   },
@@ -297,21 +283,21 @@ export const MATERIALS: MaterialItem[] = [
     slug: 'coconut-husks',
     name: 'Coconut Husks',
     category: '01 · Primary Raw Material',
-    filterCategory: 'Coconut Husk & Fibre',
+    filterCategory: 'Coconut Husks',
     shortTagline:
-      'Natural coconut husks collected from Sri Lankan coconut plantations, suitable for various agricultural and industrial applications.',
+      'Natural coconut husks collected from Sri Lankan coconut plantations, suitable for various agricultural and commercial applications.',
     description:
-      "Collected from matured coconut harvests across Sri Lanka's coconut-growing regions, our raw coconut husks are sorted for shell integrity, fibre density, and clean handling. Ideal for coir fibre extraction mills, husk chip production, and agricultural buyers.",
+      "Collected from matured coconut harvests across Sri Lanka's coconut-growing regions, our raw coconut husks are sorted for shell integrity, natural maturity, and clean handling. Ideal for husk chip production, agricultural mulching, and bulk commercial buyers.",
     keyCharacteristics: [
-      'Matured brown coconut husks with strong natural fibre content',
+      'Matured brown coconut husks with strong natural structure',
       'Sorted from Sri Lankan coconut plantations to reduce field debris',
       'Available in bulk loads or custom sorted lots',
       'Dependable sourcing from regional coconut estates',
     ],
     commonApplications: [
-      'Feedstock for coir fibre extraction and defibering mills',
-      'Processing into coconut husk chips and horticultural media',
-      'Agricultural mulching, drainage, and biomass uses',
+      'Processing into coconut husk chips and horticultural growing media',
+      'Agricultural mulching, moisture retention, and soil drainage',
+      'Bulk commercial and plantation feedstock supply',
     ],
     supplyFormat: 'Loose bulk loads or bundled plantation lots',
     MOQ: 'Flexible quantities subject to seasonal availability',
@@ -321,38 +307,10 @@ export const MATERIALS: MaterialItem[] = [
     highlightBadge: '01 · Natural Husks',
   },
   {
-    id: 'coconut-coir-fibre',
-    slug: 'coconut-coir-fibre',
-    name: 'Coconut Coir Fibre',
-    category: '02 · Extracted Natural Fibre',
-    filterCategory: 'Coconut Husk & Fibre',
-    shortTagline:
-      'Natural coir fibres extracted from coconut husks, suitable for fibre processing, rope production, and horticultural applications.',
-    description:
-      'Extracted from seasoned coconut husks and naturally sun-dried in open preparation yards, our coconut coir fibre offers high tensile strength, natural resilience, and clean grading for commercial fibre processors and manufacturers.',
-    keyCharacteristics: [
-      'Golden-brown natural coir fibres sun-cured for moisture stability',
-      'Cleaned and sorted to minimize excess dust and short impurities',
-      'Durable, resilient natural structure resistant to dampness',
-      'Prepared for industrial, agricultural, and horticultural buyers',
-    ],
-    commonApplications: [
-      'Twine, rope, mat, and brush manufacturing',
-      'Mattress fibre, upholstery padding, and twisted coir products',
-      'Horticultural liners, erosion control, and soil stabilization',
-    ],
-    supplyFormat: 'Bundled coir fibre or compressed strapped bales',
-    MOQ: 'Flexible supply quantities based on buyer inquiry',
-    image: SITE_IMAGES.coirFibre,
-    imageAlt: 'Natural coir fibres drying on wooden racks in Sri Lanka',
-    photoVariant: 'fibre',
-    highlightBadge: '02 · Coir Fibre',
-  },
-  {
     id: 'coconut-husk-chips',
     slug: 'coconut-husk-chips',
     name: 'Coconut Husk Chips',
-    category: '03 · Cut Husk Media & Mulch',
+    category: '02 · Cut Husk Media & Mulch',
     filterCategory: 'Chips & Mulch',
     shortTagline:
       'Processed coconut husks supplied as chips for agricultural applications, growing media, horticulture, and related industries.',
@@ -374,7 +332,7 @@ export const MATERIALS: MaterialItem[] = [
     image: SITE_IMAGES.huskChips,
     imageAlt: 'Processed coconut husk chips drying on bamboo tables',
     photoVariant: 'chips',
-    highlightBadge: '03 · Husk Chips',
+    highlightBadge: '02 · Husk Chips',
   },
 ];
 
@@ -388,7 +346,7 @@ export const WHY_CHOOSE_US: WhyChooseUsItem[] = [
   {
     title: 'Natural Materials',
     description:
-      'Natural raw materials suitable for relevant agricultural and industrial applications.',
+      'Natural raw materials suitable for relevant agricultural and commercial applications.',
     icon: 'grading',
   },
   {
@@ -469,7 +427,7 @@ export const WHY_CHOOSE_ITEMS: Array<{
     icon: 'diamond',
     title: 'Natural Materials',
     description:
-      'Natural raw materials suitable for relevant agricultural and industrial applications.',
+      'Natural raw materials suitable for relevant agricultural and commercial applications.',
   },
   {
     icon: 'cube',
@@ -503,7 +461,7 @@ export const WHY_METRICS: Array<{
   },
   {
     icon: 'layers',
-    value: '3 Core',
+    value: '2 Core',
     label: 'Natural Material Lines',
   },
   {
@@ -526,9 +484,9 @@ export const BUYER_TESTIMONIALS: Array<{
   },
   {
     quote:
-      'The golden coir fibre bundles arrive clean, well-sorted, and at the moisture condition we agreed on. Their team understands what processing mills require.',
-    author: 'Coir Twine & Fibre Buyer',
-    role: 'Industrial Fibre Processing · Western Province',
+      'The coconut husk chips arrive uniformly cut, well-screened, and at the moisture condition we agreed on. Their team understands what commercial growers require.',
+    author: 'Horticultural Media Buyer',
+    role: 'Greenhouse & Nursery Operations · Western Province',
   },
   {
     quote:
@@ -566,11 +524,11 @@ export const PROCESS_STEPS: ProcessStage[] = [
     description:
       'Materials are sorted, cleaned, and prepared according to the actual services offered and customer requirements.',
     detail:
-      'Collected husks are sorted, cleaned, and processed into natural coir fibre and cut husk chips in open sun-drying preparation yards according to customer specifications.',
+      'Collected husks are sorted, cleaned, and processed into cut coconut husk chips in open sun-drying preparation yards according to customer specifications.',
     highlights: [
       'Careful sorting and cleaning of raw materials',
       'Natural open-yard sun drying and moisture preparation',
-      'Separation into coconut husks, coir fibre, and husk chips',
+      'Sorting into matured coconut husks and uniform husk chips',
     ],
     image: SITE_IMAGES.preparationYard,
     imageAlt:
@@ -592,7 +550,7 @@ export const PROCESS_STEPS: ProcessStage[] = [
       'Direct communication from inquiry through dispatch',
     ],
     image: SITE_IMAGES.supplyBales,
-    imageAlt: 'Baled coconut coir fibre stacked for commercial supply',
+    imageAlt: 'Baled coconut materials stacked for commercial supply',
   },
 ];
 
@@ -607,14 +565,14 @@ export const RESOURCE_UTILIZATION_FLOW: Array<{
     image: SITE_IMAGES.heroHusks,
   },
   {
-    title: 'Coir Fibre / Husk Chips',
-    subtitle: 'Sorted and prepared into usable natural raw materials',
-    image: SITE_IMAGES.coirFibre,
+    title: 'Coconut Husk Chips',
+    subtitle: 'Sorted, cut, and sun-dried into usable natural raw materials',
+    image: SITE_IMAGES.huskChips,
   },
   {
-    title: 'Agricultural & Industrial Applications',
-    subtitle: 'Supporting horticulture, fibre processing, and commercial use',
-    image: SITE_IMAGES.huskChips,
+    title: 'Agricultural & Horticultural Applications',
+    subtitle: 'Supporting nurseries, growing media, and commercial use',
+    image: SITE_IMAGES.preparationYard,
   },
 ];
 
@@ -627,14 +585,14 @@ export const SUSTAINABILITY_SEQUENCE = [
   },
   {
     step: '02',
-    title: 'Coir Fibre / Husk Chips',
-    detail: 'Sorted and prepared into usable natural raw materials',
-    image: SITE_IMAGES.coirFibre,
+    title: 'Coconut Husk Chips',
+    detail: 'Sorted, cut, and sun-dried into usable natural raw materials',
+    image: SITE_IMAGES.huskChips,
   },
   {
     step: '03',
-    title: 'Agricultural & Industrial Applications',
-    detail: 'Supporting horticulture, fibre processing, and commercial use',
-    image: SITE_IMAGES.huskChips,
+    title: 'Agricultural & Horticultural Applications',
+    detail: 'Supporting nurseries, growing media, and commercial use',
+    image: SITE_IMAGES.preparationYard,
   },
 ] as const;

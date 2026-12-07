@@ -14,12 +14,13 @@ import { useSeo } from '../hooks/useSeo';
 import { animateSwap } from '../services/gsap-motion';
 import { LineIcon } from '../components/LineIcon';
 import { ContactCtaBanner } from '../components/ContactCtaBanner';
+import { OperationsGoogleMap } from '../components/OperationsGoogleMap';
 
 export const HomePage: React.FC = () => {
   useSeo({
     title: 'Sanduwara Lanka | Natural Coconut Materials for Commercial Buyers',
     description:
-      'From Sri Lankan plantations to your business — quality coconut husks, coir fibre, and husk chips with reliable bulk supply.',
+      'From Sri Lankan plantations to your business — quality coconut husks and coconut husk chips with reliable bulk supply.',
     canonicalPath: '/',
   });
 
@@ -31,14 +32,12 @@ export const HomePage: React.FC = () => {
   const heroImageSrc = liveSiteImages.heroHusks || SITE_IMAGES.heroHusks;
 
   const materialsList =
-    liveCatalogMaterials.length >= 3 ? liveCatalogMaterials : MATERIALS;
+    liveCatalogMaterials.length >= 2 ? liveCatalogMaterials : MATERIALS;
 
   const husksItem =
     materialsList.find((m) => m.slug === 'coconut-husks') || MATERIALS[0];
-  const fibreItem =
-    materialsList.find((m) => m.slug === 'coconut-coir-fibre') || MATERIALS[1];
   const chipsItem =
-    materialsList.find((m) => m.slug === 'coconut-husk-chips') || MATERIALS[2];
+    materialsList.find((m) => m.slug === 'coconut-husk-chips') || MATERIALS[1];
 
   const rangeCards = [
     {
@@ -46,12 +45,6 @@ export const HomePage: React.FC = () => {
       image: husksItem.image || SITE_IMAGES.heroHusks,
       alt: husksItem.imageAlt,
       to: `/products#${husksItem.slug}`,
-    },
-    {
-      title: fibreItem.name,
-      image: fibreItem.image || SITE_IMAGES.coirFibre,
-      alt: fibreItem.imageAlt,
-      to: `/products#${fibreItem.slug}`,
     },
     {
       title: chipsItem.name,
@@ -62,7 +55,7 @@ export const HomePage: React.FC = () => {
     {
       title: 'Bulk Baled Supply',
       image: liveSiteImages.supplyBales || SITE_IMAGES.supplyBales,
-      alt: 'Baled coconut coir fibre ready for bulk dispatch',
+      alt: 'Baled coconut materials ready for bulk dispatch',
       to: '/contact?material=Bulk%20Baled%20Supply',
     },
   ];
@@ -163,7 +156,7 @@ export const HomePage: React.FC = () => {
               className="mt-5 text-sm sm:text-[15px] text-[#526157] leading-relaxed max-w-md"
             >
               From Sri Lankan plantations to your business — quality coconut
-              husks, coir fibre, and husk chips with dependable supply.
+              husks and coconut husk chips with dependable supply.
             </p>
 
             <div
@@ -284,8 +277,8 @@ export const HomePage: React.FC = () => {
               </h2>
 
               <p className="text-xs sm:text-sm text-[#526157] leading-relaxed max-w-xs">
-                From raw coconut husks to sun-cured coir fibre and husk chips,
-                find the right natural material for your operation.
+                From raw coconut husks to sun-cured coconut husk chips, find the
+                right natural material for your operation.
               </p>
 
               <div className="pt-1">
@@ -299,19 +292,23 @@ export const HomePage: React.FC = () => {
               </div>
             </div>
 
-            {/* Right 4 Vertical Overlay Cards */}
+            {/* Right 3 Vertical Overlay Cards */}
             <div className="lg:col-span-8">
               <div
                 data-gsap="stagger-grid"
-                className="grid grid-cols-2 sm:grid-cols-4 gap-4"
+                className="grid grid-cols-1 sm:grid-cols-3 gap-4"
               >
-                {rangeCards.map((card) => (
+                {rangeCards.map((card, idx) => (
                   <Link
                     key={card.title}
                     data-gsap-card
                     data-gsap-hover="card"
                     to={card.to}
-                    className="group relative aspect-[3/4] rounded-2xl overflow-hidden bg-[#142419] soft-card-shadow block"
+                    className={`group relative aspect-[3/4] rounded-2xl overflow-hidden bg-[#142419] block ${
+                      idx === 1
+                        ? 'sm:-top-3.5 z-10 shadow-lg shadow-[#142419]/15 ring-1 ring-white/15'
+                        : 'soft-card-shadow'
+                    }`}
                   >
                     <img
                       src={card.image}
@@ -514,76 +511,99 @@ export const HomePage: React.FC = () => {
         </div>
       </section>
 
-      {/* 6. CLIENT PERSPECTIVES / ROUNDED SOFT-SAGE TESTIMONIAL CARD */}
+      {/* 6. CLIENT PERSPECTIVES + GOOGLE MAP SIDE-BY-SIDE */}
       <section className="pb-16 lg:pb-24 px-4 sm:px-6 lg:px-8 bg-white">
         <div className="max-w-7xl mx-auto">
           <div
-            data-gsap="reveal"
-            className="rounded-3xl bg-[#EFF3EA] px-6 py-10 sm:px-10 sm:py-12 lg:px-14 lg:py-14"
+            data-gsap="split-row"
+            className="grid grid-cols-1 lg:grid-cols-12 gap-6 lg:gap-8 items-stretch"
           >
-            <div className="grid grid-cols-1 lg:grid-cols-12 gap-8 items-center">
-              {/* Left Heading */}
-              <div className="lg:col-span-4 space-y-3">
-                <div className="inline-flex items-center gap-2.5 text-xs font-semibold text-[#225D2B]">
-                  <span
-                    className="w-6 h-[1.5px] bg-[#225D2B]"
-                    aria-hidden="true"
-                  />
-                  <span>Buyer Perspectives</span>
-                </div>
-                <h2 className="font-display text-2xl sm:text-3xl font-semibold text-[#142419] leading-tight">
-                  Trusted by Nurseries and Processors
-                </h2>
-              </div>
+            {/* Left: Trusted by Nurseries and Processors Testimonial Card */}
+            <div
+              data-gsap-col="left"
+              className="lg:col-span-6 rounded-3xl bg-[#EFF3EA] border border-[#225D2B]/12 px-6 py-8 sm:px-9 sm:py-10 flex flex-col justify-between soft-card-shadow"
+            >
+              <div className="space-y-6">
+                <div className="flex items-start justify-between gap-4">
+                  <div className="space-y-2.5">
+                    <div className="inline-flex items-center gap-2.5 text-xs font-semibold text-[#225D2B]">
+                      <span
+                        className="w-6 h-[1.5px] bg-[#225D2B]"
+                        aria-hidden="true"
+                      />
+                      <span>Buyer Perspectives</span>
+                    </div>
+                    <h2 className="font-display text-2xl sm:text-3xl font-semibold text-[#142419] leading-tight">
+                      Trusted by Nurseries and Processors
+                    </h2>
+                  </div>
 
-              {/* Center Quote */}
-              <div ref={testimonialRef} className="lg:col-span-6 space-y-4">
-                <div className="flex items-start gap-3">
-                  <span
-                    className="font-display text-4xl leading-none text-[#C4D4BC] select-none"
-                    aria-hidden="true"
-                  >
-                    “
-                  </span>
-                  <blockquote className="text-xs sm:text-sm text-[#142419] leading-relaxed font-medium">
-                    &ldquo;{activeTestimonial.quote}&rdquo;
-                  </blockquote>
+                  {/* Prev/Next Circular Controls */}
+                  <div className="flex items-center gap-2 shrink-0 pt-1">
+                    <button
+                      type="button"
+                      onClick={handlePrevTestimonial}
+                      aria-label="Previous buyer perspective"
+                      className="w-9 h-9 rounded-full bg-white hover:bg-[#225D2B] text-[#142419] hover:text-white border border-slate-200/70 flex items-center justify-center transition-colors shadow-xs"
+                    >
+                      ←
+                    </button>
+                    <button
+                      type="button"
+                      onClick={handleNextTestimonial}
+                      aria-label="Next buyer perspective"
+                      className="w-9 h-9 rounded-full bg-white hover:bg-[#225D2B] text-[#142419] hover:text-white border border-slate-200/70 flex items-center justify-center transition-colors shadow-xs"
+                    >
+                      →
+                    </button>
+                  </div>
                 </div>
 
-                <div className="flex items-center gap-3 pl-7">
-                  <span className="w-9 h-9 rounded-full bg-[#225D2B] text-white text-xs font-bold flex items-center justify-center shrink-0">
-                    {activeTestimonial.author.slice(0, 1)}
-                  </span>
-                  <div className="leading-tight">
-                    <span className="text-xs font-bold text-[#142419] block">
-                      {activeTestimonial.author}
+                {/* Quote Body */}
+                <div ref={testimonialRef} className="space-y-5 pt-2">
+                  <div className="flex items-start gap-3">
+                    <span
+                      className="font-display text-4xl leading-none text-[#C4D4BC] select-none"
+                      aria-hidden="true"
+                    >
+                      “
                     </span>
-                    <span className="text-[11px] text-[#526157]">
-                      {activeTestimonial.role}
+                    <blockquote className="text-xs sm:text-sm text-[#142419] leading-relaxed font-medium">
+                      &ldquo;{activeTestimonial.quote}&rdquo;
+                    </blockquote>
+                  </div>
+
+                  <div className="flex items-center gap-3 pl-7">
+                    <span className="w-9 h-9 rounded-full bg-[#225D2B] text-white text-xs font-bold flex items-center justify-center shrink-0">
+                      {activeTestimonial.author.slice(0, 1)}
                     </span>
+                    <div className="leading-tight">
+                      <span className="text-xs font-bold text-[#142419] block">
+                        {activeTestimonial.author}
+                      </span>
+                      <span className="text-[11px] text-[#526157]">
+                        {activeTestimonial.role}
+                      </span>
+                    </div>
                   </div>
                 </div>
               </div>
 
-              {/* Right Prev/Next Circular Controls */}
-              <div className="lg:col-span-2 flex items-center lg:justify-end gap-2">
-                <button
-                  type="button"
-                  onClick={handlePrevTestimonial}
-                  aria-label="Previous buyer perspective"
-                  className="w-9 h-9 rounded-full bg-white hover:bg-[#225D2B] text-[#142419] hover:text-white border border-slate-200/70 flex items-center justify-center transition-colors shadow-xs"
+              <div className="mt-8 pt-5 border-t border-[#142419]/10 flex flex-wrap items-center justify-between gap-3 text-xs text-[#526157]">
+                <span>Direct supply from Rasnayakapura, Nikawaratiya</span>
+                <Link
+                  to="/contact"
+                  className="font-semibold text-[#225D2B] hover:text-[#142419] transition-colors inline-flex items-center gap-1"
                 >
-                  ←
-                </button>
-                <button
-                  type="button"
-                  onClick={handleNextTestimonial}
-                  aria-label="Next buyer perspective"
-                  className="w-9 h-9 rounded-full bg-white hover:bg-[#225D2B] text-[#142419] hover:text-white border border-slate-200/70 flex items-center justify-center transition-colors shadow-xs"
-                >
-                  →
-                </button>
+                  <span>Request a Quote</span>
+                  <span aria-hidden="true">→</span>
+                </Link>
               </div>
+            </div>
+
+            {/* Right: Interactive Google Map (7°45'02.4"N 80°00'30.5"E) */}
+            <div data-gsap-col="right" className="lg:col-span-6 flex">
+              <OperationsGoogleMap className="w-full" />
             </div>
           </div>
         </div>

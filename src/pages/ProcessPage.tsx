@@ -50,9 +50,8 @@ export const ProcessPage: React.FC = () => {
             data-gsap="hero-subtitle"
             className="mt-4 text-xs sm:text-sm text-[#526157] max-w-xl mx-auto leading-relaxed"
           >
-            Every batch of coconut husks, coir fibre, and husk chips follows a
-            clear, practical workflow from plantation sourcing to commercial
-            dispatch.
+            Every batch of coconut husks and coconut husk chips follows a clear,
+            practical workflow from plantation sourcing to commercial dispatch.
           </p>
         </div>
       </section>

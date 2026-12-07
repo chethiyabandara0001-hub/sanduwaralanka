@@ -1,6 +1,6 @@
 export type MaterialFilterCategory =
   | 'All'
-  | 'Coconut Husk & Fibre'
+  | 'Coconut Husks'
   | 'Peat & Pith'
   | 'Chips & Mulch'
   | 'Custom Supply';
@@ -34,14 +34,14 @@ export interface MaterialItem {
   MOQ: string;
   image: string;
   imageAlt: string;
-  photoVariant: 'husks' | 'fibre' | 'pith' | 'chips' | 'yard' | 'bales';
+  photoVariant: 'husks' | 'pith' | 'chips' | 'yard' | 'bales';
   highlightBadge: string;
 }
 
 export interface WhyChooseUsItem {
   title: string;
   description: string;
-  icon: 'coconut' | 'fibre' | 'grading' | 'plantation' | 'dispatch' | 'partnership';
+  icon: 'coconut' | 'grading' | 'plantation' | 'dispatch' | 'partnership';
 }
 
 export interface ProcessStage {

@@ -78,7 +78,7 @@ export const AdminPage: React.FC = () => {
   const [matName, setMatName] = useState('');
   const [matCategory, setMatCategory] = useState('');
   const [matFilterCategory, setMatFilterCategory] =
-    useState<Exclude<MaterialFilterCategory, 'All'>>('Coconut Husk & Fibre');
+    useState<Exclude<MaterialFilterCategory, 'All'>>('Coconut Husks');
   const [matAvailabilityStatus, setMatAvailabilityStatus] =
     useState<MaterialStockStatus>('in-stock');
   const [matHighlightBadge, setMatHighlightBadge] = useState('Direct Plantation Supply');
@@ -273,7 +273,7 @@ export const AdminPage: React.FC = () => {
       slug: '',
       name: '',
       category: 'Plantation Raw Material',
-      filterCategory: 'Coconut Husk & Fibre',
+      filterCategory: 'Coconut Husks',
       shortTagline: '',
       description: '',
       keyCharacteristics: [
@@ -319,7 +319,7 @@ export const AdminPage: React.FC = () => {
 
     setMatName(mat.name);
     setMatCategory(mat.category);
-    setMatFilterCategory(mat.filterCategory || 'Coconut Husk & Fibre');
+    setMatFilterCategory(mat.filterCategory || 'Coconut Husks');
     setMatAvailabilityStatus(mat.availabilityStatus);
     setMatHighlightBadge(mat.highlightBadge || 'Direct Plantation Supply');
     setMatImage(mat.image || '/assets/images/bright_hero_husks_1796530132682.jpg');
@@ -1435,7 +1435,7 @@ export const AdminPage: React.FC = () => {
                         </span>
                         <h3 className="text-xl sm:text-2xl font-display font-semibold text-[#10281E] mt-0.5">
                           {isCreatingNewMaterial
-                            ? 'New Coconut / Coir Supply Item'
+                            ? 'New Coconut Supply Item'
                             : editingMaterial.name}
                         </h3>
                       </div>
@@ -1587,7 +1587,7 @@ export const AdminPage: React.FC = () => {
                               type="text"
                               value={matCategory}
                               onChange={(e) => setMatCategory(e.target.value)}
-                              placeholder="e.g. Extracted Natural Fibre"
+                              placeholder="e.g. Raw Coconut Material"
                               className="w-full px-3.5 py-2.5 rounded-xl bg-[#F9F6F0] border border-[#10281E]/15 text-xs sm:text-sm text-[#1C2A21]"
                             />
                           </div>
@@ -1645,7 +1645,7 @@ export const AdminPage: React.FC = () => {
                             type="text"
                             value={matShortTagline}
                             onChange={(e) => setMatShortTagline(e.target.value)}
-                            placeholder="1-sentence summary of this coconut/coir material..."
+                            placeholder="1-sentence summary of this coconut material..."
                             className="w-full px-3.5 py-2.5 rounded-xl bg-[#F9F6F0] border border-[#10281E]/15 text-xs sm:text-sm text-[#1C2A21]"
                           />
                         </div>
@@ -1689,7 +1689,7 @@ export const AdminPage: React.FC = () => {
                               onChange={(e) =>
                                 setMatCommonApplicationsText(e.target.value)
                               }
-                              placeholder="Coir fibre extraction mills&#10;Horticultural substrate..."
+                              placeholder="Processing units&#10;Horticultural substrate..."
                               className="w-full px-3 py-2 rounded-xl bg-[#F9F6F0] border border-[#10281E]/15 text-xs text-[#1C2A21]"
                             />
                           </div>
@@ -2351,7 +2351,7 @@ export const AdminPage: React.FC = () => {
                         type="text"
                         value={updTitle}
                         onChange={(e) => setUpdTitle(e.target.value)}
-                        placeholder="e.g. Fresh Sun-Cured Golden Coir Fibre Batch Ready"
+                        placeholder="e.g. Fresh Sun-Cured Coconut Husk Chips Batch Ready"
                         className="w-full px-3.5 py-2.5 rounded-xl bg-[#F9F6F0] border border-[#10281E]/15 text-xs sm:text-sm text-[#1C2A21]"
                       />
                     </div>

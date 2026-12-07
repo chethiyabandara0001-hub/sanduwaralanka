@@ -4,7 +4,7 @@ import { SITE_IMAGES } from '../lib/catalog';
 interface OrganicPhotoProps {
   src?: string;
   alt: string;
-  variant?: 'husks' | 'fibre' | 'pith' | 'chips' | 'yard' | 'bales';
+  variant?: 'husks' | 'pith' | 'chips' | 'yard' | 'bales';
   size?: 'sm' | 'md' | 'lg';
   aspectClass?: string;
   showBacking?: boolean;
@@ -20,15 +20,13 @@ export const OrganicPhoto: React.FC<OrganicPhotoProps> = ({
   className = '',
 }) => {
   const defaultSrc =
-    variant === 'fibre'
-      ? SITE_IMAGES.coirFibre
-      : variant === 'chips'
-        ? SITE_IMAGES.huskChips
-        : variant === 'bales'
-          ? SITE_IMAGES.supplyBales
-          : variant === 'yard' || variant === 'pith'
-            ? SITE_IMAGES.preparationYard
-            : SITE_IMAGES.heroHusks;
+    variant === 'chips'
+      ? SITE_IMAGES.huskChips
+      : variant === 'bales'
+        ? SITE_IMAGES.supplyBales
+        : variant === 'yard' || variant === 'pith'
+          ? SITE_IMAGES.preparationYard
+          : SITE_IMAGES.heroHusks;
 
   const finalSrc = src && src.trim().length > 0 ? src : defaultSrc;
 

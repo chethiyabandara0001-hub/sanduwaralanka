@@ -32,7 +32,7 @@ export function validateInquiryPayload(payload: InquiryFormPayload): string | nu
     return 'Please enter a reachable phone or WhatsApp number.';
   }
   if (!Array.isArray(payload.productsInterested) || payload.productsInterested.length === 0) {
-    return 'Please select at least one coconut or coir material of interest.';
+    return 'Please select at least one coconut material of interest.';
   }
   if (messageSpecifications.length < 10 || messageSpecifications.length > 3000) {
     return 'Please include at least 10 characters describing your grade, packing, or inquiry details.';

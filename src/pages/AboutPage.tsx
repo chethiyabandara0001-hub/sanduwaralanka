@@ -17,7 +17,7 @@ export const AboutPage: React.FC = () => {
   useSeo({
     title: 'About Us | Sanduwara Lanka Coconut Raw Materials',
     description:
-      'Learn how Sanduwara Lanka collects and prepares coconut husks, coir fibre, and husk chips from Sri Lanka’s coconut-growing regions.',
+      'Learn how Sanduwara Lanka collects and prepares coconut husks and coconut husk chips from Sri Lanka’s coconut-growing regions.',
     canonicalPath: '/about',
   });
 
@@ -88,10 +88,9 @@ export const AboutPage: React.FC = () => {
                 coconut husks and prepare natural raw materials.
               </p>
               <p className="text-xs sm:text-sm text-[#526157] leading-relaxed">
-                Whether you require raw coconut husks, extracted coir fibre, or
-                processed coconut husk chips for horticulture and growing media,
-                we focus on practical quality sorting, honest lead times, and
-                direct communication.
+                Whether you require raw coconut husks or processed coconut husk
+                chips for horticulture and growing media, we focus on practical
+                quality sorting, honest lead times, and direct communication.
               </p>
 
               <div className="pt-4 grid grid-cols-3 gap-4 border-t border-slate-100">

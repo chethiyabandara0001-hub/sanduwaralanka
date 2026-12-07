@@ -86,11 +86,10 @@ export const LegalPage: React.FC<LegalPageProps> = ({ mode }) => {
                   1. Product Specifications &amp; Natural Agricultural Variations
                 </h2>
                 <p>
-                  Coconut husks, extracted coir fibre, and coconut husk chips
-                  are natural plantation commodities. Moisture levels, fibre
-                  colour, and density are subject to seasonal harvest conditions
-                  and agreed grading parameters confirmed at the time of
-                  quotation.
+                  Coconut husks and coconut husk chips are natural plantation
+                  commodities. Moisture levels, natural colour, and density are
+                  subject to seasonal harvest conditions and agreed grading
+                  parameters confirmed at the time of quotation.
                 </p>
               </section>
 

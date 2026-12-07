@@ -128,7 +128,7 @@ export const InquiriesPage: React.FC = () => {
               Saved Quotation Inquiries
             </h1>
             <p className="text-xs sm:text-sm text-[#526157] max-w-2xl">
-              Review your submitted coconut husk and coir material inquiries or
+              Review your submitted coconut husk and husk chip material inquiries or
               follow up directly with our team.
             </p>
           </div>

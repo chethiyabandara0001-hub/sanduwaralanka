@@ -72,7 +72,6 @@ export interface FirebaseContextValue {
   liveCatalogMaterials: MaterialItem[];
   liveSiteImages: {
     heroHusks: string;
-    coirFibre: string;
     huskChips: string;
     plantationBanner: string;
     supplyBales: string;
@@ -390,15 +389,14 @@ export const FirebaseProvider: React.FC<{ children: React.ReactNode }> = ({
   const liveSiteImages = useMemo(
     () => ({
       heroHusks: getSectionSlotImage('home_hero_slide_1', SITE_IMAGES.heroHusks),
-      coirFibre: getSectionSlotImage('home_hero_slide_2', SITE_IMAGES.coirFibre),
-      huskChips: getSectionSlotImage('about_resource_3', SITE_IMAGES.huskChips),
+      huskChips: getSectionSlotImage('about_resource_2', SITE_IMAGES.huskChips),
       plantationBanner: getSectionSlotImage(
-        'home_hero_slide_3',
+        'home_why_choose_secondary_1',
         SITE_IMAGES.plantationBanner
       ),
-      supplyBales: getSectionSlotImage('home_process_step_4', SITE_IMAGES.supplyBales),
+      supplyBales: getSectionSlotImage('home_process_step_3', SITE_IMAGES.supplyBales),
       preparationYard: getSectionSlotImage(
-        'home_process_step_3',
+        'home_process_step_2',
         SITE_IMAGES.preparationYard
       ),
     }),
@@ -406,7 +404,12 @@ export const FirebaseProvider: React.FC<{ children: React.ReactNode }> = ({
   );
 
   const liveCatalogMaterials = useMemo<MaterialItem[]>(() => {
-    const firestoreDocs = publishedMaterials;
+    const firestoreDocs = publishedMaterials.filter(
+      (d) =>
+        d.slug !== 'coconut-coir-fibre' &&
+        d.id !== 'coconut-coir-fibre' &&
+        !/coir\s*fib(re|er)/i.test(d.name || '')
+    );
     if (firestoreDocs.length === 0) {
       return MATERIALS;
     }

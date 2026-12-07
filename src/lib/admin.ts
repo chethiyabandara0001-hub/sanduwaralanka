@@ -159,7 +159,7 @@ export function filterAdminInquiries(
 }
 
 export const MATERIAL_FILTER_CATEGORY_OPTIONS: Exclude<MaterialFilterCategory, 'All'>[] = [
-  'Coconut Husk & Fibre',
+  'Coconut Husks',
   'Peat & Pith',
   'Chips & Mulch',
   'Custom Supply',
@@ -167,10 +167,9 @@ export const MATERIAL_FILTER_CATEGORY_OPTIONS: Exclude<MaterialFilterCategory, '
 
 export const SITE_ASSET_IMAGE_PRESETS: { label: string; url: string }[] = [
   { label: 'Raw Coconut Husks (Yard Stack)', url: '/assets/images/bright_hero_husks_1796530132682.jpg' },
-  { label: 'Sun-Dried Golden Coir Fibre', url: '/assets/images/bright_coir_fibre_1796530134782.jpg' },
   { label: 'Cut Coconut Husk Chips', url: '/assets/images/bright_husk_chips_1796530136257.jpg' },
-  { label: 'Coco Pith & Preparation Yard', url: '/assets/images/bright_preparation_yard_1796530176877.jpg' },
-  { label: 'Strapped Coir Bales & Bulk Supply', url: '/assets/images/bright_supply_bales_1796530175815.jpg' },
+  { label: 'Coconut Husk Preparation Yard', url: '/assets/images/bright_preparation_yard_1796530176877.jpg' },
+  { label: 'Strapped Bales & Bulk Supply', url: '/assets/images/bright_supply_bales_1796530175815.jpg' },
   { label: 'Kurunegala Coconut Plantation', url: '/assets/images/bright_plantation_banner_1796530140043.jpg' },
 ];
 

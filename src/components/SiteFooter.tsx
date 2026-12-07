@@ -13,7 +13,6 @@ const EXPLORE_LINKS = [
 
 const MATERIAL_LINKS = [
   { label: 'Coconut Husks', to: '/products#coconut-husks' },
-  { label: 'Coconut Coir Fibre', to: '/products#coconut-coir-fibre' },
   { label: 'Coconut Husk Chips', to: '/products#coconut-husk-chips' },
   { label: 'Client Inquiries', to: '/inquiries' },
   { label: 'Admin Portal', to: '/admin' },
@@ -35,9 +34,9 @@ export const SiteFooter: React.FC = () => {
             </Link>
 
             <p className="text-sm text-[#B4C4B8] leading-relaxed max-w-sm">
-              Collecting and preparing natural coconut husks, sun-cured coir
-              fibre, and cut husk chips from Sri Lanka&apos;s Coconut Triangle
-              for commercial buyers worldwide.
+              Collecting and preparing natural coconut husks and cut coconut
+              husk chips from Sri Lanka&apos;s Coconut Triangle for commercial
+              buyers worldwide.
             </p>
 
             <div className="pt-1 space-y-1 text-xs text-[#8FA495]">
@@ -159,6 +158,25 @@ export const SiteFooter: React.FC = () => {
                 </svg>
                 <span>{CONTACT_INFO.email}</span>
               </a>
+
+              <div className="flex items-start gap-2.5 text-[#E4ECE6] pt-0.5">
+                <svg
+                  className="w-4 h-4 text-[#88B87E] shrink-0 mt-0.5"
+                  viewBox="0 0 24 24"
+                  fill="none"
+                  stroke="currentColor"
+                  strokeWidth="1.9"
+                  strokeLinecap="round"
+                  strokeLinejoin="round"
+                  aria-hidden="true"
+                >
+                  <path d="M21 10c0 7-9 13-9 13s-9-6-9-13a9 9 0 0 1 18 0z" />
+                  <circle cx="12" cy="10" r="3" />
+                </svg>
+                <span className="text-xs leading-relaxed text-[#D7E3DA]">
+                  {CONTACT_INFO.location}
+                </span>
+              </div>
             </div>
 
             <div className="pt-2">

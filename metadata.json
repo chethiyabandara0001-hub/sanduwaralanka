@@ -1,6 +1,6 @@
 {
   "name": "Sanduwara Lanka",
-  "description": "Sri Lankan coconut husk collection, processing, and B2B raw-material supplier of coconut husks, coconut coir fibre, and coconut husk chips.",
+  "description": "Sanduwara Lanka collects and processes coconut husks from Sri Lanka's coconut-growing regions, supplying quality coconut husks and coconut husk chips to businesses across the island and beyond.",
   "requestFramePermissions": [],
   "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
 }

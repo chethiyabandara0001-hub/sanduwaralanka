@@ -12,7 +12,7 @@ export const ProductsPage: React.FC = () => {
   useSeo({
     title: 'Our Products | Sanduwara Lanka Coconut Raw Materials',
     description:
-      'Explore Sri Lankan coconut husks, coconut coir fibre, and coconut husk chips collected and supplied by Sanduwara Lanka.',
+      'Explore Sri Lankan coconut husks and coconut husk chips collected and supplied by Sanduwara Lanka.',
     canonicalPath: '/products',
   });
 
@@ -69,8 +69,8 @@ export const ProductsPage: React.FC = () => {
             data-gsap="hero-subtitle"
             className="mt-4 text-xs sm:text-sm text-[#526157] max-w-xl mx-auto leading-relaxed"
           >
-            Coconut husks, sun-cured coir fibre, and cut husk chips collected
-            and prepared for commercial buyers across Sri Lanka and beyond.
+            Coconut husks and sun-cured cut husk chips collected and prepared
+            for commercial buyers across Sri Lanka and beyond.
           </p>
 
           {/* Category Filter */}

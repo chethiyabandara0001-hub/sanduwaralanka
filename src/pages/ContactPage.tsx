@@ -1,16 +1,17 @@
 import React, { useEffect, useState } from 'react';
 import { useSearchParams } from 'react-router';
-import { CONTACT_INFO, MATERIALS } from '../lib/catalog';
+import { BUSINESS_INFO, CONTACT_INFO, MATERIALS } from '../lib/catalog';
 import { useFirebase } from '../hooks/useFirebase';
 import { useGsapPage } from '../hooks/useGsapPage';
 import { useSeo } from '../hooks/useSeo';
+import { OperationsGoogleMap } from '../components/OperationsGoogleMap';
 import type { InquiryFormPayload } from '../types';
 
 export const ContactPage: React.FC = () => {
   useSeo({
     title: 'Contact Us | Sanduwara Lanka Coconut Raw Materials',
     description:
-      'Request a quotation or inquire about coconut husks, coir fibre, and husk chips supply from Sanduwara Lanka.',
+      'Request a quotation or inquire about coconut husks and coconut husk chips supply from Sanduwara Lanka.',
     canonicalPath: '/contact',
   });
 
@@ -198,16 +199,27 @@ export const ContactPage: React.FC = () => {
                   </div>
                 </div>
 
-                <div className="p-5 rounded-2xl bg-[#F2F5EE] border border-[#225D2B]/10">
+                <div className="p-5 rounded-2xl bg-[#F2F5EE] border border-[#225D2B]/10 space-y-2">
                   <span className="text-[11px] font-bold uppercase tracking-wider text-[#526157] block">
-                    Operations Location
+                    Operations Location &amp; Address
                   </span>
-                  <p className="mt-1 text-sm font-bold text-[#142419]">
+                  <p className="text-sm font-bold text-[#142419] leading-snug">
                     {CONTACT_INFO.location}
                   </p>
-                  <p className="mt-1 text-xs text-[#526157]">
+                  <p className="text-xs text-[#526157]">
                     {CONTACT_INFO.businessHours}
                   </p>
+                  <div className="pt-1">
+                    <a
+                      href={BUSINESS_INFO.googleMapsDirectUrl}
+                      target="_blank"
+                      rel="noopener noreferrer"
+                      className="inline-flex items-center gap-1.5 text-xs font-semibold text-[#225D2B] hover:text-[#142419] transition-colors"
+                    >
+                      <span>View on Google Maps (7°45&apos;02.4&quot;N 80°00&apos;30.5&quot;E)</span>
+                      <span aria-hidden="true">↗</span>
+                    </a>
+                  </div>
                 </div>
               </div>
             </div>
@@ -459,6 +471,11 @@ export const ContactPage: React.FC = () => {
                 )}
               </div>
             </div>
+          </div>
+
+          {/* Interactive Yard Location Map */}
+          <div data-gsap="reveal" className="mt-14">
+            <OperationsGoogleMap />
           </div>
         </div>
       </section>

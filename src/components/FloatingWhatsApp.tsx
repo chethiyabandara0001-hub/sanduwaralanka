@@ -4,7 +4,7 @@ import { BUSINESS_INFO } from '../lib/catalog';
 
 export const FloatingWhatsApp: React.FC = () => {
   const defaultWhatsAppUrl = `https://wa.me/${BUSINESS_INFO.phones[0].whatsapp}?text=${encodeURIComponent(
-    `Hello ${BUSINESS_INFO.companyName}, I would like to inquire about coconut husk and coir material supply.`
+    `Hello ${BUSINESS_INFO.companyName}, I would like to inquire about coconut husk and husk chip material supply.`
   )}`;
 
   return (

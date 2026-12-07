@@ -14,11 +14,11 @@ const samplePayload: InquiryFormPayload = {
   countryRegion: 'Sri Lanka',
   email: 'kasun@example.com',
   phoneWhatsApp: '+94 77 123 4567',
-  productsInterested: ['Raw Coconut Husks', 'Coir Fibre (Brown & Bristle Fibre)'],
+  productsInterested: ['Coconut Husks', 'Coconut Husk Chips'],
   requiredQuantity: '20 metric tons / monthly',
   deliveryDestination: 'Colombo Port consolidation warehouse',
   messageSpecifications:
-    'Looking for sun-dried brown coir fibre bales with moisture below 18% and clean sorted husks.',
+    'Looking for sun-dried coconut husk chips with moisture below 18% and clean sorted husks.',
 };
 
 describe('Inquiry Utilities', () => {
@@ -45,14 +45,14 @@ describe('Inquiry Utilities', () => {
         ...samplePayload,
         productsInterested: [],
       })
-    ).toBe('Please select at least one coconut or coir material of interest.');
+    ).toBe('Please select at least one coconut material of interest.');
   });
 
   it('builds structured WhatsApp and mailto inquiry URLs with reference ID', () => {
     const ref = 'SL-260329-4821';
     const body = buildInquiryMessageBody(samplePayload, ref);
     expect(body).toContain('SL-260329-4821');
-    expect(body).toContain('Raw Coconut Husks, Coir Fibre (Brown & Bristle Fibre)');
+    expect(body).toContain('Coconut Husks, Coconut Husk Chips');
 
     const waUrl = buildWhatsAppInquiryUrl(samplePayload, ref);
     expect(waUrl.startsWith('https://wa.me/94773555007?text=')).toBe(true);
