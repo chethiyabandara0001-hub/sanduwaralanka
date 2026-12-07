@@ -177,14 +177,21 @@ export const AboutPage: React.FC = () => {
                 data-gsap-card
                 className="p-6 rounded-2xl bg-[#F9FAF6] border border-slate-200/70 flex flex-col items-start"
               >
-                <div className="w-14 h-14 rounded-full overflow-hidden border-2 border-white shadow-sm mb-4">
-                  <img
-                    src={getSectionSlotImage(resourceSlotIds[idx], item.image)}
-                    alt={getSectionSlotAlt(resourceSlotIds[idx], item.title)}
-                    loading="lazy"
-                    referrerPolicy="no-referrer"
-                    className="w-full h-full object-cover"
-                  />
+                <div className="w-14 h-14 rounded-full overflow-hidden border-2 border-white shadow-sm mb-4 bg-[#E8EFE4]">
+                  {getSectionSlotImage(resourceSlotIds[idx], item.image) ? (
+                    <img
+                      src={getSectionSlotImage(resourceSlotIds[idx], item.image)}
+                      alt={getSectionSlotAlt(resourceSlotIds[idx], item.title)}
+                      loading="lazy"
+                      referrerPolicy="no-referrer"
+                      className="w-full h-full object-cover"
+                    />
+                  ) : (
+                    <div
+                      className="w-full h-full animate-pulse bg-[#E2EBDD]"
+                      aria-hidden="true"
+                    />
+                  )}
                 </div>
                 <h3 className="font-sans text-sm font-bold text-[#142419]">
                   {item.title}

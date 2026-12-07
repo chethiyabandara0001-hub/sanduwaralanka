@@ -18,7 +18,7 @@ export const ProductsPage: React.FC = () => {
 
   const pageRef = useGsapPage<HTMLDivElement>();
   const listRef = useRef<HTMLDivElement | null>(null);
-  const { liveCatalogMaterials } = useFirebase();
+  const { liveCatalogMaterials, materialsReady } = useFirebase();
   const [selectedCategory, setSelectedCategory] = useState<string>('All');
 
   const handleSelectCategory = (category: string) => {
@@ -123,7 +123,7 @@ export const ProductsPage: React.FC = () => {
                   }`}
                 >
                   <OrganicPhoto
-                    src={item.image}
+                    src={materialsReady ? item.image : ''}
                     alt={item.imageAlt}
                     variant={item.photoVariant}
                     aspectClass="aspect-[4/3]"

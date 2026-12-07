@@ -1,6 +1,5 @@
 import React from 'react';
 import { Link } from 'react-router';
-import { SITE_IMAGES } from '../lib/catalog';
 import { useFirebase } from '../hooks/useFirebase';
 
 interface ContactCtaBannerProps {
@@ -13,21 +12,23 @@ export const ContactCtaBanner: React.FC<ContactCtaBannerProps> = ({
   subtitle,
 }) => {
   const { liveSiteImages } = useFirebase();
-  const bgLeft = liveSiteImages.plantationBanner || SITE_IMAGES.plantationBanner;
-  const bgRight = liveSiteImages.heroHusks || SITE_IMAGES.heroHusks;
+  const bgLeft = liveSiteImages.plantationBanner;
+  const bgRight = liveSiteImages.heroHusks;
 
   return (
     <section className="relative overflow-hidden bg-[#15341B] text-white">
       <div className="grid grid-cols-1 lg:grid-cols-12">
         {/* Left Dark Botanical Copy Zone */}
         <div className="lg:col-span-8 relative overflow-hidden">
-          <img
-            src={bgLeft}
-            alt="Sri Lankan coconut palm canopy"
-            loading="lazy"
-            referrerPolicy="no-referrer"
-            className="absolute inset-0 w-full h-full object-cover object-center opacity-30"
-          />
+          {bgLeft ? (
+            <img
+              src={bgLeft}
+              alt="Sri Lankan coconut palm canopy"
+              loading="lazy"
+              referrerPolicy="no-referrer"
+              className="absolute inset-0 w-full h-full object-cover object-center opacity-30"
+            />
+          ) : null}
           <div
             className="absolute inset-0 bg-gradient-to-r from-[#132E18]/95 via-[#17391E]/85 to-[#1B4223]/80"
             aria-hidden="true"
@@ -69,16 +70,23 @@ export const ContactCtaBanner: React.FC<ContactCtaBannerProps> = ({
         {/* Right Full-Height Natural Texture Crop */}
         <div
           data-gsap="parallax-frame"
-          className="hidden lg:block lg:col-span-4 relative min-h-[240px] overflow-hidden"
+          className="hidden lg:block lg:col-span-4 relative min-h-[240px] overflow-hidden bg-[#132E18]"
         >
-          <img
-            data-gsap-image
-            src={bgRight}
-            alt="Natural Sri Lankan coconut husks under sunlit palms"
-            loading="lazy"
-            referrerPolicy="no-referrer"
-            className="w-full h-full object-cover object-center"
-          />
+          {bgRight ? (
+            <img
+              data-gsap-image
+              src={bgRight}
+              alt="Natural Sri Lankan coconut husks under sunlit palms"
+              loading="lazy"
+              referrerPolicy="no-referrer"
+              className="w-full h-full object-cover object-center"
+            />
+          ) : (
+            <div
+              className="w-full h-full animate-pulse bg-[#18381E]"
+              aria-hidden="true"
+            />
+          )}
           <div
             className="absolute inset-0 bg-gradient-to-t from-[#132E18]/40 via-transparent to-transparent"
             aria-hidden="true"

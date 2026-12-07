@@ -151,6 +151,73 @@ export interface FirebaseContextValue {
   resetSiteSectionImage: (slotId: string) => Promise<void>;
 }
 
+const SITE_IMAGES_CACHE_KEY = 'sanduwara_site_images';
+const MATERIALS_CACHE_KEY = 'sanduwara_materials';
+
+function readCachedSiteImages(): Record<string, SiteSectionImageRecord> {
+  if (typeof window === 'undefined') return {};
+  try {
+    const raw = localStorage.getItem(SITE_IMAGES_CACHE_KEY);
+    if (!raw) return {};
+    const parsed = JSON.parse(raw) as Record<string, SiteSectionImageRecord>;
+    return parsed && typeof parsed === 'object' ? parsed : {};
+  } catch {
+    return {};
+  }
+}
+
+function saveCachedSiteImages(map: Record<string, SiteSectionImageRecord>): void {
+  if (typeof window === 'undefined') return;
+  try {
+    const compact: Record<string, SiteSectionImageRecord> = {};
+    for (const [k, v] of Object.entries(map)) {
+      const url = (v.imageUrl || '').trim();
+      if (url.startsWith('data:')) continue;
+      compact[k] = v;
+    }
+    localStorage.setItem(SITE_IMAGES_CACHE_KEY, JSON.stringify(compact));
+  } catch {
+    // Ignore storage errors
+  }
+}
+
+function readCachedMaterials(): MaterialAvailabilityRecord[] {
+  if (typeof window === 'undefined') return [];
+  try {
+    const raw = localStorage.getItem(MATERIALS_CACHE_KEY);
+    if (!raw) return [];
+    const parsed = JSON.parse(raw) as MaterialAvailabilityRecord[];
+    return Array.isArray(parsed) ? parsed : [];
+  } catch {
+    return [];
+  }
+}
+
+function saveCachedMaterials(items: MaterialAvailabilityRecord[]): void {
+  if (typeof window === 'undefined') return;
+  try {
+    const compact = items.map((item) =>
+      item.image?.startsWith('data:') ? { ...item, image: '' } : item
+    );
+    localStorage.setItem(MATERIALS_CACHE_KEY, JSON.stringify(compact));
+  } catch {
+    // Ignore storage errors
+  }
+}
+
+interface StorefrontSnapshotPayload {
+  siteImages?: Record<string, SiteSectionImageRecord>;
+  publishedMaterials?: MaterialAvailabilityRecord[];
+  publishedUpdates?: SupplyUpdateRecord[];
+}
+
+const earlySnapshotPromise: Promise<StorefrontSnapshotPayload | null> =
+  typeof window !== 'undefined'
+    ? fetch('/api/storefront-snapshot')
+        .then((res) => (res.ok ? (res.json() as Promise<StorefrontSnapshotPayload>) : null))
+        .catch(() => null)
+    : Promise.resolve(null);
+
 export const FirebaseContext = createContext<FirebaseContextValue | null>(null);
 
 export const FirebaseProvider: React.FC<{ children: React.ReactNode }> = ({
@@ -160,23 +227,21 @@ export const FirebaseProvider: React.FC<{ children: React.ReactNode }> = ({
   const [authReady, setAuthReady] = useState<boolean>(false);
   const [isAdmin, setIsAdmin] = useState<boolean>(false);
 
+  const initialSiteImages = useMemo(() => readCachedSiteImages(), []);
+  const initialMaterials = useMemo(() => readCachedMaterials(), []);
+
   const [publishedMaterials, setPublishedMaterials] = useState<
     MaterialAvailabilityRecord[]
-  >([]);
+  >(initialMaterials);
   const [publishedUpdates, setPublishedUpdates] = useState<SupplyUpdateRecord[]>([]);
-  const [siteImages, setSiteImages] = useState<Record<string, SiteSectionImageRecord>>(
-    () => {
-      try {
-        const cached = localStorage.getItem('sanduwara_site_images');
-        if (cached) {
-          return JSON.parse(cached);
-        }
-      } catch {}
-      return {};
-    }
+  const [siteImages, setSiteImages] =
+    useState<Record<string, SiteSectionImageRecord>>(initialSiteImages);
+  const [siteImagesReady, setSiteImagesReady] = useState<boolean>(
+    Object.keys(initialSiteImages).length > 0
   );
-  const [siteImagesReady, setSiteImagesReady] = useState<boolean>(true);
-  const [materialsReady, setMaterialsReady] = useState<boolean>(true);
+  const [materialsReady, setMaterialsReady] = useState<boolean>(
+    initialMaterials.length > 0
+  );
 
   const [r2Status, setR2Status] = useState<R2StorageStatus>({
     configured: false,
@@ -241,34 +306,31 @@ export const FirebaseProvider: React.FC<{ children: React.ReactNode }> = ({
   }, []);
 
   useEffect(() => {
+    let firestoreImagesLoaded = false;
+    let firestoreMaterialsLoaded = false;
+
     // 1. Hydrate from fast server/edge REST snapshot
     const hydrateFromServer = async () => {
       try {
-        const res = await fetch('/api/storefront-snapshot');
-        if (!res.ok) return;
-        const data = (await res.json()) as {
-          siteImages?: Record<string, SiteSectionImageRecord>;
-          publishedMaterials?: MaterialAvailabilityRecord[];
-          publishedUpdates?: SupplyUpdateRecord[];
-        };
+        const data = await earlySnapshotPromise;
+        if (!data) return;
 
-        if (data.siteImages && Object.keys(data.siteImages).length > 0) {
-          setSiteImages((prev) => {
-            const next = Object.keys(prev).length === 0 ? data.siteImages! : prev;
-            try {
-              localStorage.setItem('sanduwara_site_images', JSON.stringify(next));
-            } catch {}
-            return next;
-          });
+        if (
+          !firestoreImagesLoaded &&
+          data.siteImages &&
+          Object.keys(data.siteImages).length > 0
+        ) {
+          setSiteImages(data.siteImages);
+          saveCachedSiteImages(data.siteImages);
           setSiteImagesReady(true);
         }
         if (
+          !firestoreMaterialsLoaded &&
           Array.isArray(data.publishedMaterials) &&
           data.publishedMaterials.length > 0
         ) {
-          setPublishedMaterials((prev) =>
-            prev.length === 0 ? data.publishedMaterials! : prev
-          );
+          setPublishedMaterials(data.publishedMaterials);
+          saveCachedMaterials(data.publishedMaterials);
           setMaterialsReady(true);
         }
         if (Array.isArray(data.publishedUpdates) && data.publishedUpdates.length > 0) {
@@ -305,12 +367,20 @@ export const FirebaseProvider: React.FC<{ children: React.ReactNode }> = ({
     const unsubMat = onSnapshot(
       matQuery,
       (snapshot) => {
-        const items: MaterialAvailabilityRecord[] = snapshot.docs.map((docSnap) => ({
-          id: docSnap.id,
-          ...(docSnap.data() as Omit<MaterialAvailabilityRecord, 'id'>),
-        }));
+        firestoreMaterialsLoaded = true;
+        const items: MaterialAvailabilityRecord[] = snapshot.docs.map((docSnap) => {
+          const data = docSnap.data() as Omit<MaterialAvailabilityRecord, 'id'> & {
+            imageUrl?: string;
+          };
+          return {
+            id: docSnap.id,
+            ...data,
+            image: data.image || data.imageUrl || '',
+          };
+        });
         items.sort((a, b) => a.name.localeCompare(b.name));
         setPublishedMaterials(items);
+        saveCachedMaterials(items);
         setMaterialsReady(true);
       },
       (error) => {
@@ -352,6 +422,7 @@ export const FirebaseProvider: React.FC<{ children: React.ReactNode }> = ({
     const unsubImages = onSnapshot(
       imagesCol,
       (snapshot) => {
+        firestoreImagesLoaded = true;
         const map: Record<string, SiteSectionImageRecord> = {};
         for (const docSnap of snapshot.docs) {
           const data = docSnap.data() as Omit<SiteSectionImageRecord, 'id'>;
@@ -365,9 +436,7 @@ export const FirebaseProvider: React.FC<{ children: React.ReactNode }> = ({
           }
         }
         setSiteImages(map);
-        try {
-          localStorage.setItem('sanduwara_site_images', JSON.stringify(map));
-        } catch {}
+        saveCachedSiteImages(map);
         setSiteImagesReady(true);
       },
       (error) => {
@@ -401,12 +470,15 @@ export const FirebaseProvider: React.FC<{ children: React.ReactNode }> = ({
           return '';
         }
       }
+      if (!siteImagesReady) {
+        return '';
+      }
       if (fallbackUrl !== undefined) {
         return fallbackUrl;
       }
       return slotMeta?.defaultImage || SITE_IMAGES.heroHusks;
     },
-    [siteImages]
+    [siteImages, siteImagesReady]
   );
 
   const getSectionSlotAlt = useCallback(

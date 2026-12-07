@@ -74,7 +74,7 @@ export const ProcessPage: React.FC = () => {
                   }`}
                 >
                   <OrganicPhoto
-                    src={stepImages[idx] || step.image}
+                    src={stepImages[idx]}
                     alt={step.title}
                     aspectClass="aspect-[4/3]"
                   />

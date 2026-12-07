@@ -68,7 +68,7 @@ function parseDocument<T extends { id: string }>(doc: FirestoreRestDocument): T 
 }
 
 async function fetchCollectionViaRest<T extends { id: string }>(
-  collectionName: string,
+  collectionName: 'siteImages' | 'materialAvailability' | 'supplyUpdates',
   env?: Record<string, string | undefined>,
 ): Promise<T[]> {
   const projectId =
@@ -82,20 +82,42 @@ async function fetchCollectionViaRest<T extends { id: string }>(
 
   const url = `https://firestore.googleapis.com/v1/projects/${encodeURIComponent(
     projectId,
-  )}/databases/${encodeURIComponent(databaseId)}/documents/${encodeURIComponent(
-    collectionName,
-  )}?pageSize=200&key=${encodeURIComponent(apiKey)}`;
+  )}/databases/${encodeURIComponent(databaseId)}/documents:runQuery?key=${encodeURIComponent(
+    apiKey,
+  )}`;
+
+  const structuredQuery: Record<string, unknown> = {
+    from: [{ collectionId: collectionName }],
+    limit: 200,
+  };
+
+  if (collectionName === 'materialAvailability' || collectionName === 'supplyUpdates') {
+    structuredQuery.where = {
+      fieldFilter: {
+        field: { fieldPath: 'published' },
+        op: 'EQUAL',
+        value: { booleanValue: true },
+      },
+    };
+  }
 
   const res = await fetch(url, {
-    headers: { Accept: 'application/json' },
+    method: 'POST',
+    headers: {
+      Accept: 'application/json',
+      'Content-Type': 'application/json',
+    },
+    body: JSON.stringify({ structuredQuery }),
   });
 
   if (!res.ok) {
     return [];
   }
 
-  const data = (await res.json()) as { documents?: FirestoreRestDocument[] };
-  return (data.documents || []).map((doc) => parseDocument<T>(doc));
+  const rows = (await res.json()) as { document?: FirestoreRestDocument }[];
+  return rows
+    .filter((row): row is { document: FirestoreRestDocument } => Boolean(row.document))
+    .map((row) => parseDocument<T>(row.document));
 }
 
 async function loadFreshPublicStorefrontSnapshot(
@@ -110,16 +132,32 @@ async function loadFreshPublicStorefrontSnapshot(
   const siteImages: Record<string, SiteSectionImageRecord> = {};
   for (const item of siteImageDocs) {
     const slotKey = item.slotId || item.id;
-    if (slotKey && (item.imageUrl || item.contentText)) {
+    const url = (item.imageUrl || '').trim();
+    if (!slotKey || url.startsWith('data:')) {
+      continue;
+    }
+    if (url || item.contentText) {
       siteImages[slotKey] = item;
     }
   }
 
   const publishedMaterials = materialDocs
     .filter((m) => m.published === true)
+    .map((m) => {
+      const legacy = m as MaterialAvailabilityRecord & { imageUrl?: string };
+      const img = (m.image || '').trim() || (legacy.imageUrl || '').trim();
+      return img.startsWith('data:')
+        ? { ...m, image: '' }
+        : { ...m, image: img };
+    })
     .sort((a, b) => (a.name || '').localeCompare(b.name || ''));
 
-  const publishedUpdates = updateDocs.filter((u) => u.published === true);
+  const publishedUpdates = updateDocs
+    .filter((u) => u.published === true)
+    .map((u) => {
+      const img = (u.image || '').trim();
+      return img.startsWith('data:') ? { ...u, image: '' } : u;
+    });
 
   return {
     siteImages,
@@ -143,8 +181,14 @@ export async function getCachedPublicStorefrontSnapshot(
 
   inFlightFetch = loadFreshPublicStorefrontSnapshot(env)
     .then((snapshot) => {
-      cachedSnapshot = snapshot;
-      cachedAtMs = Date.now();
+      const hasData =
+        Object.keys(snapshot.siteImages).length > 0 ||
+        snapshot.publishedMaterials.length > 0 ||
+        snapshot.publishedUpdates.length > 0;
+      if (hasData) {
+        cachedSnapshot = snapshot;
+        cachedAtMs = Date.now();
+      }
       inFlightFetch = null;
       return snapshot;
     })

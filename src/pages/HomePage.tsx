@@ -29,7 +29,8 @@ export const HomePage: React.FC = () => {
   const {
     liveCatalogMaterials,
     liveSiteImages,
-    siteImages,
+    siteImagesReady,
+    materialsReady,
     getSectionSlotImage,
     getSectionSlotAlt,
   } = useFirebase();
@@ -45,18 +46,18 @@ export const HomePage: React.FC = () => {
   const chipsItem =
     materialsList.find((m) => m.slug === 'coconut-husk-chips') || MATERIALS[1];
 
-  const husksRangeImage =
-    siteImages['home_hero_slide_2']?.imageUrl ||
-    husksItem.image ||
-    SITE_IMAGES.heroHusks;
-  const chipsRangeImage =
-    siteImages['home_why_choose_main']?.imageUrl ||
-    chipsItem.image ||
-    SITE_IMAGES.huskChips;
-  const whyChooseImage =
-    siteImages['home_process_step_4']?.imageUrl ||
-    husksItem.image ||
-    SITE_IMAGES.heroHusks;
+  const husksRangeImage = getSectionSlotImage(
+    'home_hero_slide_2',
+    materialsReady ? husksItem.image || SITE_IMAGES.heroHusks : ''
+  );
+  const chipsRangeImage = getSectionSlotImage(
+    'home_why_choose_main',
+    materialsReady ? chipsItem.image || SITE_IMAGES.huskChips : ''
+  );
+  const whyChooseImage = getSectionSlotImage(
+    'home_process_step_4',
+    materialsReady ? husksItem.image || SITE_IMAGES.heroHusks : ''
+  );
 
   const rangeCards = [
     {
@@ -73,7 +74,7 @@ export const HomePage: React.FC = () => {
     },
     {
       title: 'Bulk Baled Supply',
-      image: liveSiteImages.supplyBales || SITE_IMAGES.supplyBales,
+      image: liveSiteImages.supplyBales || (siteImagesReady ? SITE_IMAGES.supplyBales : ''),
       alt: getSectionSlotAlt(
         'home_process_step_3',
         'Baled coconut materials ready for bulk dispatch'
@@ -129,17 +130,24 @@ export const HomePage: React.FC = () => {
         <div className="absolute inset-0 w-full h-full lg:inset-y-0 lg:left-auto lg:right-0 lg:w-[65%] lg:h-full overflow-hidden">
           <div
             data-gsap="parallax-frame"
-            className="w-full h-full relative overflow-hidden"
+            className="w-full h-full relative overflow-hidden bg-[#10281A]"
           >
-            <img
-              data-gsap-image
-              src={heroImageSrc}
-              alt="Coconut husks harvested beneath sunlit Sri Lankan palm trees"
-              loading="eager"
-              fetchPriority="high"
-              referrerPolicy="no-referrer"
-              className="w-full h-full object-cover object-center contrast-[1.04] saturate-[1.08]"
-            />
+            {heroImageSrc ? (
+              <img
+                data-gsap-image
+                src={heroImageSrc}
+                alt="Coconut husks harvested beneath sunlit Sri Lankan palm trees"
+                loading="eager"
+                fetchPriority="high"
+                referrerPolicy="no-referrer"
+                className="w-full h-full object-cover object-center contrast-[1.04] saturate-[1.08]"
+              />
+            ) : (
+              <div
+                className="w-full h-full animate-pulse bg-[#15341B]"
+                aria-hidden="true"
+              />
+            )}
           </div>
 
           {/* Mobile Full-Screen Cinematic Gradient Scrim (ensures crisp white text & transparent header contrast) */}
@@ -356,13 +364,20 @@ export const HomePage: React.FC = () => {
                           : 'aspect-[3/4] soft-card-shadow'
                     }`}
                   >
-                    <img
-                      src={card.image}
-                      alt={card.alt}
-                      loading="lazy"
-                      referrerPolicy="no-referrer"
-                      className="w-full h-full object-cover object-center transition-transform duration-700 group-hover:scale-105"
-                    />
+                    {card.image ? (
+                      <img
+                        src={card.image}
+                        alt={card.alt}
+                        loading="lazy"
+                        referrerPolicy="no-referrer"
+                        className="w-full h-full object-cover object-center transition-transform duration-700 group-hover:scale-105"
+                      />
+                    ) : (
+                      <div
+                        className="w-full h-full animate-pulse bg-[#1A3121]"
+                        aria-hidden="true"
+                      />
+                    )}
                     <div
                       className="absolute inset-0 bg-gradient-to-t from-black/80 via-black/20 to-transparent"
                       aria-hidden="true"
@@ -402,17 +417,24 @@ export const HomePage: React.FC = () => {
                 data-gsap="parallax-frame"
                 className="organic-cutout-frame overflow-hidden aspect-[16/10] sm:aspect-[4/3] bg-[#005275] soft-card-shadow ring-1 ring-white/15"
               >
-                <img
-                  data-gsap-image
-                  src={whyChooseImage}
-                  alt={getSectionSlotAlt(
-                    'home_process_step_4',
-                    'Matured coconut husks stacked at Kurunegala sourcing hub'
-                  )}
-                  loading="lazy"
-                  referrerPolicy="no-referrer"
-                  className="w-full h-full object-cover object-center"
-                />
+                {whyChooseImage ? (
+                  <img
+                    data-gsap-image
+                    src={whyChooseImage}
+                    alt={getSectionSlotAlt(
+                      'home_process_step_4',
+                      'Matured coconut husks stacked at Kurunegala sourcing hub'
+                    )}
+                    loading="lazy"
+                    referrerPolicy="no-referrer"
+                    className="w-full h-full object-cover object-center"
+                  />
+                ) : (
+                  <div
+                    className="w-full h-full animate-pulse bg-[#005B80]"
+                    aria-hidden="true"
+                  />
+                )}
               </div>
 
               <div
@@ -558,13 +580,20 @@ export const HomePage: React.FC = () => {
                     to="/process"
                     className="group relative aspect-square sm:aspect-[4/3] rounded-2xl overflow-hidden bg-[#F2F5EE] soft-card-shadow block"
                   >
-                    <img
-                      src={item.image}
-                      alt={item.label}
-                      loading="lazy"
-                      referrerPolicy="no-referrer"
-                      className="w-full h-full object-cover object-center transition-transform duration-700 group-hover:scale-105"
-                    />
+                    {item.image ? (
+                      <img
+                        src={item.image}
+                        alt={item.label}
+                        loading="lazy"
+                        referrerPolicy="no-referrer"
+                        className="w-full h-full object-cover object-center transition-transform duration-700 group-hover:scale-105"
+                      />
+                    ) : (
+                      <div
+                        className="w-full h-full animate-pulse bg-[#E2EBDD]"
+                        aria-hidden="true"
+                      />
+                    )}
                     <div
                       className="absolute inset-0 bg-gradient-to-t from-black/70 via-black/10 to-transparent sm:opacity-0 sm:group-hover:opacity-100 transition-opacity"
                       aria-hidden="true"
