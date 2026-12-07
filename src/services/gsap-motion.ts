@@ -3,11 +3,17 @@ import { ScrollTrigger } from 'gsap/ScrollTrigger';
 
 let registered = false;
 
-function ensureGsapRegistered(): void {
+export function ensureGsapRegistered(): void {
   if (typeof window === 'undefined' || registered) return;
   gsap.registerPlugin(ScrollTrigger);
   ScrollTrigger.config({ ignoreMobileResize: true });
   registered = true;
+}
+
+export function refreshScrollTriggers(): void {
+  if (typeof window === 'undefined') return;
+  ensureGsapRegistered();
+  ScrollTrigger.refresh();
 }
 
 export function animatePage(root: HTMLElement | null): () => void {
@@ -17,15 +23,13 @@ export function animatePage(root: HTMLElement | null): () => void {
 
   ensureGsapRegistered();
 
-  if (window.matchMedia('(prefers-reduced-motion: reduce)').matches) {
-    return () => undefined;
-  }
-
   const hoverCleanups: Array<() => void> = [];
   const imgListeners: Array<{ el: HTMLImageElement; fn: () => void }> = [];
+  let resizeDebounce: number | null = null;
+  let resizeObserver: ResizeObserver | null = null;
 
   const ctx = gsap.context(() => {
-    // 0. Global Top Scroll Progress Bar (driven by ScrollTrigger scrub)
+    // 0. Global Top Scroll Progress Bar (driven by GSAP ScrollTrigger scrub)
     const progressBar = document.querySelector<HTMLElement>(
       '[data-gsap="scroll-progress"]'
     );
@@ -40,7 +44,7 @@ export function animatePage(root: HTMLElement | null): () => void {
             trigger: document.documentElement,
             start: 'top top',
             end: 'bottom bottom',
-            scrub: 0.2,
+            scrub: 0.15,
           },
         }
       );
@@ -53,6 +57,7 @@ export function animatePage(root: HTMLElement | null): () => void {
     const heroActions = root.querySelectorAll('[data-gsap="hero-actions"]');
     const heroVisuals = root.querySelectorAll('[data-gsap="hero-visual"]');
     const heroTrust = root.querySelectorAll('[data-gsap="hero-trust"]');
+    const heroTrustItems = root.querySelectorAll('[data-gsap="hero-trust-item"]');
 
     if (
       heroBadges.length ||
@@ -63,14 +68,14 @@ export function animatePage(root: HTMLElement | null): () => void {
       heroTrust.length
     ) {
       const tl = gsap.timeline({
-        delay: 0.08,
+        delay: 0.12,
         defaults: { ease: 'power3.out' },
       });
 
       if (heroBadges.length) {
         tl.fromTo(
           heroBadges,
-          { y: 24, autoAlpha: 0 },
+          { y: 28, autoAlpha: 0 },
           { y: 0, autoAlpha: 1, duration: 0.65 },
           0
         );
@@ -79,17 +84,17 @@ export function animatePage(root: HTMLElement | null): () => void {
       if (heroTitles.length) {
         tl.fromTo(
           heroTitles,
-          { y: 44, autoAlpha: 0 },
-          { y: 0, autoAlpha: 1, duration: 0.95 },
-          0.1
+          { y: 52, autoAlpha: 0 },
+          { y: 0, autoAlpha: 1, duration: 1.0, ease: 'power4.out' },
+          0.08
         );
       }
 
       if (heroSubtitles.length) {
         tl.fromTo(
           heroSubtitles,
-          { y: 30, autoAlpha: 0 },
-          { y: 0, autoAlpha: 1, duration: 0.8 },
+          { y: 34, autoAlpha: 0 },
+          { y: 0, autoAlpha: 1, duration: 0.85 },
           0.26
         );
       }
@@ -97,8 +102,8 @@ export function animatePage(root: HTMLElement | null): () => void {
       if (heroActions.length) {
         tl.fromTo(
           heroActions,
-          { y: 26, autoAlpha: 0 },
-          { y: 0, autoAlpha: 1, duration: 0.75 },
+          { y: 28, scale: 0.95, autoAlpha: 0 },
+          { y: 0, scale: 1, autoAlpha: 1, duration: 0.78, ease: 'back.out(1.4)' },
           0.38
         );
       }
@@ -106,18 +111,39 @@ export function animatePage(root: HTMLElement | null): () => void {
       if (heroVisuals.length) {
         tl.fromTo(
           heroVisuals,
-          { x: 40, scale: 1.06, autoAlpha: 0 },
-          { x: 0, scale: 1, autoAlpha: 1, duration: 1.15, ease: 'power3.out' },
-          0.12
+          {
+            x: 48,
+            scale: 1.08,
+            autoAlpha: 0,
+            clipPath: 'inset(0% 0% 0% 14%)',
+          },
+          {
+            x: 0,
+            scale: 1,
+            autoAlpha: 1,
+            clipPath: 'inset(0% 0% 0% 0%)',
+            duration: 1.25,
+            ease: 'power3.out',
+          },
+          0.1
         );
       }
 
       if (heroTrust.length) {
         tl.fromTo(
           heroTrust,
-          { y: 32, autoAlpha: 0 },
+          { y: 36, autoAlpha: 0 },
           { y: 0, autoAlpha: 1, duration: 0.8 },
           0.48
+        );
+      }
+
+      if (heroTrustItems.length) {
+        tl.fromTo(
+          heroTrustItems,
+          { y: 18, autoAlpha: 0 },
+          { y: 0, autoAlpha: 1, duration: 0.55, stagger: 0.1 },
+          0.62
         );
       }
     }
@@ -127,7 +153,7 @@ export function animatePage(root: HTMLElement | null): () => void {
     headings.forEach((header) => {
       gsap.fromTo(
         header,
-        { y: 40, autoAlpha: 0 },
+        { y: 44, autoAlpha: 0 },
         {
           y: 0,
           autoAlpha: 1,
@@ -135,14 +161,14 @@ export function animatePage(root: HTMLElement | null): () => void {
           ease: 'power3.out',
           scrollTrigger: {
             trigger: header,
-            start: 'top 84%',
+            start: 'top 86%',
             toggleActions: 'play none none reverse',
           },
         }
       );
     });
 
-    // 3. Staggered Card Grids (independent of split-row so they never conflict)
+    // 3. Staggered Card Grids
     const grids = root.querySelectorAll('[data-gsap="stagger-grid"]');
     grids.forEach((grid) => {
       const cards = grid.querySelectorAll('[data-gsap-card]');
@@ -150,17 +176,17 @@ export function animatePage(root: HTMLElement | null): () => void {
 
       gsap.fromTo(
         cards,
-        { y: 50, scale: 0.94, autoAlpha: 0 },
+        { y: 58, scale: 0.92, autoAlpha: 0 },
         {
           y: 0,
           scale: 1,
           autoAlpha: 1,
-          duration: 0.82,
-          stagger: 0.12,
+          duration: 0.85,
+          stagger: 0.13,
           ease: 'power3.out',
           scrollTrigger: {
             trigger: grid,
-            start: 'top 85%',
+            start: 'top 86%',
             toggleActions: 'play none none reverse',
           },
         }
@@ -172,16 +198,16 @@ export function animatePage(root: HTMLElement | null): () => void {
     reveals.forEach((block) => {
       gsap.fromTo(
         block,
-        { y: 42, scale: 0.98, autoAlpha: 0 },
+        { y: 46, scale: 0.97, autoAlpha: 0 },
         {
           y: 0,
           scale: 1,
           autoAlpha: 1,
-          duration: 0.88,
+          duration: 0.9,
           ease: 'power3.out',
           scrollTrigger: {
             trigger: block,
-            start: 'top 84%',
+            start: 'top 86%',
             toggleActions: 'play none none reverse',
           },
         }
@@ -197,15 +223,15 @@ export function animatePage(root: HTMLElement | null): () => void {
       if (left) {
         gsap.fromTo(
           left,
-          { x: -46, autoAlpha: 0 },
+          { x: -52, autoAlpha: 0 },
           {
             x: 0,
             autoAlpha: 1,
-            duration: 0.9,
+            duration: 0.92,
             ease: 'power3.out',
             scrollTrigger: {
               trigger: row,
-              start: 'top 83%',
+              start: 'top 84%',
               toggleActions: 'play none none reverse',
             },
           }
@@ -215,16 +241,16 @@ export function animatePage(root: HTMLElement | null): () => void {
       if (right) {
         gsap.fromTo(
           right,
-          { x: 46, autoAlpha: 0 },
+          { x: 52, autoAlpha: 0 },
           {
             x: 0,
             autoAlpha: 1,
-            duration: 0.9,
+            duration: 0.92,
             delay: 0.1,
             ease: 'power3.out',
             scrollTrigger: {
               trigger: row,
-              start: 'top 83%',
+              start: 'top 84%',
               toggleActions: 'play none none reverse',
             },
           }
@@ -240,34 +266,34 @@ export function animatePage(root: HTMLElement | null): () => void {
 
       gsap.fromTo(
         img,
-        { scale: 1.14, yPercent: -6 },
+        { scale: 1.15, yPercent: -7 },
         {
           scale: 1.02,
-          yPercent: 6,
+          yPercent: 7,
           ease: 'none',
           scrollTrigger: {
             trigger: frame,
             start: 'top bottom',
             end: 'bottom top',
-            scrub: 0.7,
+            scrub: 0.65,
           },
         }
       );
     });
 
-    // 7. Continuous Subtle Ambient Float (e.g. Floating Origin Badge Card)
+    // 7. Continuous Subtle Ambient Float
     const floatingItems = root.querySelectorAll('[data-gsap="float"]');
     floatingItems.forEach((el) => {
       gsap.to(el, {
-        y: -8,
-        duration: 2.3,
+        y: -10,
+        duration: 2.2,
         repeat: -1,
         yoyo: true,
         ease: 'sine.inOut',
       });
     });
 
-    // 8. Animated Metric Count-Up (replays cleanly when entering view)
+    // 8. Animated Metric Count-Up
     const counters = root.querySelectorAll<HTMLElement>('[data-gsap="count-up"]');
     counters.forEach((counterEl) => {
       const rawText = (
@@ -288,7 +314,7 @@ export function animatePage(root: HTMLElement | null): () => void {
         ease: 'power2.out',
         scrollTrigger: {
           trigger: counterEl,
-          start: 'top 88%',
+          start: 'top 90%',
           toggleActions: 'restart none none reset',
         },
         onUpdate: () => {
@@ -300,15 +326,16 @@ export function animatePage(root: HTMLElement | null): () => void {
       });
     });
 
-    // 9. Interactive GSAP Hover Lift on Featured Cards
+    // 9. Interactive GSAP Hover Lift on Cards
     const hoverCards = root.querySelectorAll<HTMLElement>(
       '[data-gsap-hover="card"]'
     );
     hoverCards.forEach((card) => {
       const onEnter = () => {
         gsap.to(card, {
-          y: -8,
-          duration: 0.32,
+          y: -10,
+          scale: 1.02,
+          duration: 0.34,
           ease: 'power2.out',
           overwrite: 'auto',
         });
@@ -316,7 +343,8 @@ export function animatePage(root: HTMLElement | null): () => void {
       const onLeave = () => {
         gsap.to(card, {
           y: 0,
-          duration: 0.38,
+          scale: 1,
+          duration: 0.42,
           ease: 'power3.out',
           overwrite: 'auto',
         });
@@ -330,41 +358,63 @@ export function animatePage(root: HTMLElement | null): () => void {
     });
   }, root);
 
-  // Refresh ScrollTrigger whenever images finish loading or fonts settle
-  const refresh = () => ScrollTrigger.refresh();
+  const scheduleRefresh = () => {
+    if (resizeDebounce !== null) {
+      window.clearTimeout(resizeDebounce);
+    }
+    resizeDebounce = window.setTimeout(() => {
+      ScrollTrigger.refresh();
+    }, 80);
+  };
+
+  // Watch layout height changes (lazy images, Firestore content updates, fonts)
+  if (typeof ResizeObserver !== 'undefined') {
+    resizeObserver = new ResizeObserver(scheduleRefresh);
+    resizeObserver.observe(root);
+  }
+
   const imgs = root.querySelectorAll<HTMLImageElement>('img');
   imgs.forEach((img) => {
     if (!img.complete) {
-      img.addEventListener('load', refresh, { once: true });
-      imgListeners.push({ el: img, fn: refresh });
+      img.addEventListener('load', scheduleRefresh, { once: true });
+      imgListeners.push({ el: img, fn: scheduleRefresh });
     }
   });
 
-  const t1 = window.setTimeout(refresh, 200);
-  const t2 = window.setTimeout(refresh, 750);
-  window.addEventListener('load', refresh);
+  const t1 = window.setTimeout(() => ScrollTrigger.refresh(), 200);
+  const t2 = window.setTimeout(() => ScrollTrigger.refresh(), 800);
+  window.addEventListener('load', scheduleRefresh);
 
   return () => {
     window.clearTimeout(t1);
     window.clearTimeout(t2);
-    window.removeEventListener('load', refresh);
+    if (resizeDebounce !== null) {
+      window.clearTimeout(resizeDebounce);
+    }
+    if (resizeObserver) {
+      resizeObserver.disconnect();
+    }
+    window.removeEventListener('load', scheduleRefresh);
     imgListeners.forEach(({ el, fn }) => el.removeEventListener('load', fn));
     hoverCleanups.forEach((fn) => fn());
     ctx.revert();
   };
 }
 
-export function animateSwap(element: HTMLElement | null): void {
+export function animateSwap(
+  element: HTMLElement | null,
+  direction: 'next' | 'prev' = 'next'
+): void {
   if (typeof window === 'undefined' || !element) return;
-  if (window.matchMedia('(prefers-reduced-motion: reduce)').matches) return;
 
+  const xOffset = direction === 'next' ? 28 : -28;
   gsap.fromTo(
     element,
-    { y: 18, autoAlpha: 0 },
+    { x: xOffset, autoAlpha: 0 },
     {
-      y: 0,
+      x: 0,
       autoAlpha: 1,
-      duration: 0.5,
+      duration: 0.52,
       ease: 'power3.out',
       clearProps: 'transform,opacity,visibility',
     }
@@ -376,7 +426,6 @@ export function animateProductCarouselSlide(
   direction: 'next' | 'prev' = 'next'
 ): void {
   if (typeof window === 'undefined' || !container) return;
-  if (window.matchMedia('(prefers-reduced-motion: reduce)').matches) return;
 
   const cards = container.querySelectorAll('[data-carousel-card]');
   const xOffset = direction === 'next' ? 32 : -32;
@@ -412,18 +461,18 @@ export function animateProductCarouselSlide(
 
 export function animateFilterTransition(container: HTMLElement | null): void {
   if (typeof window === 'undefined' || !container) return;
-  if (window.matchMedia('(prefers-reduced-motion: reduce)').matches) return;
 
   const items = container.querySelectorAll('[data-filter-item]');
   if (!items.length) return;
 
   gsap.fromTo(
     items,
-    { y: 26, autoAlpha: 0 },
+    { y: 28, scale: 0.97, autoAlpha: 0 },
     {
       y: 0,
+      scale: 1,
       autoAlpha: 1,
-      duration: 0.55,
+      duration: 0.58,
       stagger: 0.09,
       ease: 'power3.out',
       clearProps: 'transform,opacity,visibility',

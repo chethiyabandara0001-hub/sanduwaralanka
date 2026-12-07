@@ -1,6 +1,6 @@
 import React, { useEffect } from 'react';
 import { Outlet, useLocation } from 'react-router';
-import { ScrollTrigger } from 'gsap/ScrollTrigger';
+import { refreshScrollTriggers } from '../services/gsap-motion';
 import { SiteHeader } from '../components/SiteHeader';
 import { SiteFooter } from '../components/SiteFooter';
 
@@ -13,12 +13,12 @@ export const MainLayout: React.FC = () => {
       const el = document.getElementById(targetId);
       if (el) {
         el.scrollIntoView({ behavior: 'smooth' });
-        window.setTimeout(() => ScrollTrigger.refresh(), 300);
+        window.setTimeout(() => refreshScrollTriggers(), 300);
         return;
       }
     }
     window.scrollTo({ top: 0, left: 0, behavior: 'auto' });
-    window.requestAnimationFrame(() => ScrollTrigger.refresh());
+    window.requestAnimationFrame(() => refreshScrollTriggers());
   }, [pathname, hash]);
 
   return (

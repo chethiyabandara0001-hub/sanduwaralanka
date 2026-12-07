@@ -94,12 +94,16 @@ export const HomePage: React.FC = () => {
       (prev) =>
         (prev - 1 + BUYER_TESTIMONIALS.length) % BUYER_TESTIMONIALS.length
     );
-    window.requestAnimationFrame(() => animateSwap(testimonialRef.current));
+    window.requestAnimationFrame(() =>
+      animateSwap(testimonialRef.current, 'prev')
+    );
   };
 
   const handleNextTestimonial = () => {
     setTestimonialIdx((prev) => (prev + 1) % BUYER_TESTIMONIALS.length);
-    window.requestAnimationFrame(() => animateSwap(testimonialRef.current));
+    window.requestAnimationFrame(() =>
+      animateSwap(testimonialRef.current, 'next')
+    );
   };
 
   return (
@@ -150,8 +154,7 @@ export const HomePage: React.FC = () => {
 
             <h1
               data-gsap="hero-title"
-              className="font-display text-4xl sm:text-5xl lg:text-[54px] font-semibold text-[#142419] leading-[1.07] tracking-tight"
-              style={{ textWrap: 'balance' }}
+              className="font-display text-4xl sm:text-5xl lg:text-[54px] font-semibold text-[#142419] leading-[1.07] tracking-tight text-balance"
             >
               Natural Coconut Materials for a{' '}
               <em className="italic text-[#225D2B] font-medium">Better</em>{' '}
@@ -202,6 +205,7 @@ export const HomePage: React.FC = () => {
               {HERO_HIGHLIGHTS.map((item, idx) => (
                 <div
                   key={item.label}
+                  data-gsap="hero-trust-item"
                   className={`flex items-center gap-3 ${
                     idx === 0
                       ? 'pr-6 sm:pr-7'

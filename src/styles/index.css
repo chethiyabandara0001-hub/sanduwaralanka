@@ -20,6 +20,10 @@
     color: #142419;
   }
 
+  body {
+    overflow-x: clip;
+  }
+
   h1, h2, .font-display {
     font-family: var(--font-serif);
     letter-spacing: -0.02em;
@@ -49,12 +53,4 @@
 [data-gsap-card],
 [data-gsap-image] {
   will-change: transform, opacity;
-}
-
-@media (prefers-reduced-motion: reduce) {
-  *, *::before, *::after {
-    animation-duration: 0.01ms !important;
-    animation-iteration-count: 1 !important;
-    transition-duration: 0.01ms !important;
-  }
 }
