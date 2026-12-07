@@ -5,11 +5,11 @@
       "description": "Commercial B2B quotation inquiry submitted for Sri Lankan coconut raw materials.",
       "type": "object",
       "properties": {
-        "reference": {
+        "referenceCode": {
           "type": "string",
-          "minLength": 6,
+          "minLength": 10,
           "maxLength": 32,
-          "pattern": "^SL-[0-9]{6}-[0-9]{6}$",
+          "pattern": "^SL-[0-9]{6}-[0-9]{4,6}$",
           "description": "Deterministic inquiry reference identifier."
         },
         "fullName": {
@@ -24,6 +24,12 @@
           "maxLength": 140,
           "description": "Optional business or organization name."
         },
+        "countryRegion": {
+          "type": "string",
+          "minLength": 2,
+          "maxLength": 100,
+          "description": "Buyer country or region in Sri Lanka."
+        },
         "email": {
           "type": "string",
           "format": "email",
@@ -32,40 +38,52 @@
           "pattern": "^[^\\s@]+@[^\\s@]+\\.[^\\s@]{2,}$",
           "description": "Contact email address (PII, strictly protected)."
         },
-        "phone": {
+        "phoneWhatsApp": {
           "type": "string",
-          "minLength": 7,
-          "maxLength": 30,
-          "pattern": "^[+0-9()\\s\\-]{7,30}$",
+          "minLength": 6,
+          "maxLength": 40,
           "description": "Contact phone or WhatsApp number (PII, strictly protected)."
         },
-        "materials": {
+        "productsInterested": {
           "type": "array",
-          "description": "Selected coconut raw-material slugs (1 to 3 items from allowlist)."
+          "description": "Selected coconut raw-material names or slugs (1 to 10 items)."
         },
-        "quantityNotes": {
+        "requiredQuantity": {
           "type": "string",
           "minLength": 0,
           "maxLength": 240,
-          "description": "Optional estimated quantity, supply cadence, or delivery area."
+          "description": "Optional estimated quantity or supply cadence."
         },
-        "message": {
+        "deliveryDestination": {
+          "type": "string",
+          "minLength": 0,
+          "maxLength": 240,
+          "description": "Optional delivery or collection location."
+        },
+        "messageSpecifications": {
           "type": "string",
           "minLength": 10,
-          "maxLength": 2000,
-          "description": "Detailed business inquiry notes."
+          "maxLength": 3000,
+          "description": "Detailed business inquiry notes and specifications."
         },
         "status": {
           "type": "string",
           "enum": ["new", "reviewed", "quoted", "closed"],
           "description": "Commercial quotation workflow state."
         },
-        "submittedByUid": {
+        "uid": {
           "type": "string",
-          "minLength": 0,
+          "minLength": 1,
           "maxLength": 128,
-          "pattern": "^[a-zA-Z0-9_\\-]*$",
-          "description": "Optional authenticated user UID when submitted while signed in, or empty string for guest intake."
+          "pattern": "^[a-zA-Z0-9_\\-]+$",
+          "description": "Authenticated user UID when submitted while signed in, or null for guest B2B intake."
+        },
+        "sourcePage": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 120,
+          "pattern": "^/[^\\s]*$",
+          "description": "Origin route path where the quotation inquiry was submitted."
         },
         "createdAt": {
           "type": "string",
@@ -79,23 +97,26 @@
         }
       },
       "required": [
-        "reference",
+        "referenceCode",
         "fullName",
         "companyName",
+        "countryRegion",
         "email",
-        "phone",
-        "materials",
-        "quantityNotes",
-        "message",
+        "phoneWhatsApp",
+        "productsInterested",
+        "requiredQuantity",
+        "deliveryDestination",
+        "messageSpecifications",
         "status",
-        "submittedByUid",
+        "uid",
+        "sourcePage",
         "createdAt",
         "updatedAt"
       ]
     },
     "AdminUser": {
       "title": "AdminUser",
-      "description": "Trusted admin registry entry granting access to review commercial quotation inquiries.",
+      "description": "Trusted admin registry entry granting access to review commercial quotation inquiries and manage public storefront content.",
       "type": "object",
       "properties": {
         "email": {
@@ -115,56 +136,77 @@
     },
     "MaterialAvailability": {
       "title": "MaterialAvailability",
-      "description": "Complete material catalog item and seasonal availability managed by administrators in Firestore, including device-uploaded images and text synced live to the public site.",
+      "description": "Complete non-PII material catalog item and seasonal availability managed by administrators in Firestore, including Cloudflare R2 image URLs synced live to the public site.",
       "type": "object",
       "properties": {
-        "materialSlug": {
+        "slug": {
           "type": "string",
           "minLength": 2,
           "maxLength": 80,
           "pattern": "^[a-z0-9\\-]+$",
           "description": "Material catalog identifier matching the document ID."
         },
-        "index": {
-          "type": "string",
-          "minLength": 1,
-          "maxLength": 10,
-          "description": "Display order index label such as 01, 02, 03."
-        },
         "name": {
           "type": "string",
           "minLength": 2,
-          "maxLength": 120,
+          "maxLength": 140,
           "description": "Material title displayed across the website."
         },
-        "availability": {
+        "category": {
           "type": "string",
-          "enum": ["available", "seasonal-limited", "by-quotation"],
-          "description": "Current commercial seasonal supply availability."
+          "minLength": 2,
+          "maxLength": 120,
+          "description": "Material category label."
         },
-        "note": {
+        "filterCategory": {
           "type": "string",
-          "minLength": 0,
-          "maxLength": 220,
-          "description": "Short factual note on current seasonal supply or lead time."
+          "enum": ["Coconut Husks", "Peat & Pith", "Chips & Mulch", "Custom Supply"],
+          "description": "Catalog tab category."
         },
-        "shortDescription": {
+        "shortTagline": {
           "type": "string",
           "minLength": 2,
           "maxLength": 320,
-          "description": "Published summary synced to Home and overview sections."
+          "description": "Published summary tagline synced to Home and catalog cards."
         },
-        "fullDescription": {
+        "description": {
           "type": "string",
           "minLength": 2,
-          "maxLength": 900,
+          "maxLength": 2000,
           "description": "Published material description synced to the Products page."
         },
-        "applications": {
+        "keyCharacteristics": {
           "type": "array",
-          "description": "List of 1 to 6 typical commercial applications."
+          "description": "List of 1 to 8 material characteristics."
         },
-        "imageUrl": {
+        "commonApplications": {
+          "type": "array",
+          "description": "List of 1 to 8 typical commercial applications."
+        },
+        "availabilityStatus": {
+          "type": "string",
+          "enum": ["in-stock", "seasonal", "made-to-order", "limited"],
+          "description": "Current commercial seasonal supply availability."
+        },
+        "supplyFormat": {
+          "type": "string",
+          "minLength": 2,
+          "maxLength": 300,
+          "description": "Packing or supply format description."
+        },
+        "moq": {
+          "type": "string",
+          "minLength": 2,
+          "maxLength": 200,
+          "description": "Minimum order quantity description."
+        },
+        "leadTimeNote": {
+          "type": "string",
+          "minLength": 0,
+          "maxLength": 400,
+          "description": "Short factual note on current seasonal supply or dispatch lead time."
+        },
+        "image": {
           "type": "string",
           "minLength": 5,
           "maxLength": 2048,
@@ -175,6 +217,12 @@
           "minLength": 2,
           "maxLength": 220,
           "description": "Accessible alt description for the material photograph."
+        },
+        "highlightBadge": {
+          "type": "string",
+          "minLength": 2,
+          "maxLength": 90,
+          "description": "Short highlight badge label."
         },
         "published": {
           "type": "boolean",
@@ -187,45 +235,55 @@
         }
       },
       "required": [
-        "materialSlug",
-        "index",
+        "slug",
         "name",
-        "availability",
-        "note",
-        "shortDescription",
-        "fullDescription",
-        "applications",
-        "imageUrl",
+        "category",
+        "filterCategory",
+        "shortTagline",
+        "description",
+        "keyCharacteristics",
+        "commonApplications",
+        "availabilityStatus",
+        "supplyFormat",
+        "moq",
+        "leadTimeNote",
+        "image",
         "imageAlt",
+        "highlightBadge",
         "published",
         "updatedAt"
       ]
     },
     "SupplyUpdate": {
       "title": "SupplyUpdate",
-      "description": "Admin-published commercial supply notice or seasonal harvest bulletin with optional device-uploaded image synced live from Firestore to the public website.",
+      "description": "Non-PII admin-published commercial supply notice or seasonal harvest bulletin with optional Cloudflare R2 image URL synced live from Firestore to the public website.",
       "type": "object",
       "properties": {
         "title": {
           "type": "string",
-          "minLength": 3,
-          "maxLength": 120,
+          "minLength": 4,
+          "maxLength": 160,
           "description": "Concise notice headline."
+        },
+        "category": {
+          "type": "string",
+          "minLength": 2,
+          "maxLength": 100,
+          "description": "Target material category label."
         },
         "summary": {
           "type": "string",
           "minLength": 10,
-          "maxLength": 600,
+          "maxLength": 1500,
           "description": "Factual commercial supply details."
         },
-        "materialSlug": {
+        "availabilityNote": {
           "type": "string",
-          "minLength": 2,
-          "maxLength": 80,
-          "pattern": "^[a-z0-9\\-]+$",
-          "description": "Target material slug or 'all'."
+          "minLength": 0,
+          "maxLength": 300,
+          "description": "Short availability or dispatch timing note."
         },
-        "imageUrl": {
+        "image": {
           "type": "string",
           "minLength": 0,
           "maxLength": 2048,
@@ -254,9 +312,10 @@
       },
       "required": [
         "title",
+        "category",
         "summary",
-        "materialSlug",
-        "imageUrl",
+        "availabilityNote",
+        "image",
         "imageAlt",
         "published",
         "createdAt",
@@ -265,26 +324,45 @@
     },
     "SiteSectionImage": {
       "title": "SiteSectionImage",
-      "description": "Admin-managed section image, alt text, headline, kicker, description copy, CTA label, and badge text for every section across the website, stored in Firestore and synced live to every page.",
+      "description": "Non-PII admin-managed section image, alt text, and pipe-delimited section copy for every page slot across the website, stored in Firestore and synced live to every page.",
       "type": "object",
       "properties": {
         "slotId": {
           "type": "string",
           "minLength": 2,
           "maxLength": 80,
-          "pattern": "^[a-z0-9\\-]+$",
+          "pattern": "^[a-z0-9_\\-]+$",
           "description": "Unique page-section slot identifier matching the document ID."
         },
         "page": {
           "type": "string",
-          "enum": ["global", "home", "products", "about", "process", "contact"],
+          "enum": [
+            "Global",
+            "Home",
+            "Products",
+            "About",
+            "Process",
+            "Contact",
+            "global",
+            "home",
+            "products",
+            "about",
+            "process",
+            "contact"
+          ],
           "description": "Target page where this section content and image are rendered."
         },
-        "sectionLabel": {
+        "section": {
           "type": "string",
           "minLength": 2,
           "maxLength": 140,
           "description": "Human-readable page and section name."
+        },
+        "title": {
+          "type": "string",
+          "minLength": 2,
+          "maxLength": 240,
+          "description": "Human-readable slot title."
         },
         "imageUrl": {
           "type": "string",
@@ -295,38 +373,14 @@
         "imageAlt": {
           "type": "string",
           "minLength": 0,
-          "maxLength": 220,
+          "maxLength": 240,
           "description": "Accessible alt text for the section image when present."
         },
-        "kicker": {
+        "contentText": {
           "type": "string",
           "minLength": 0,
-          "maxLength": 120,
-          "description": "Section kicker label or italic accent word."
-        },
-        "title": {
-          "type": "string",
-          "minLength": 0,
-          "maxLength": 240,
-          "description": "Section headline or primary title."
-        },
-        "subtitle": {
-          "type": "string",
-          "minLength": 0,
-          "maxLength": 900,
-          "description": "Section body copy, description, or partner quote."
-        },
-        "ctaLabel": {
-          "type": "string",
-          "minLength": 0,
-          "maxLength": 120,
-          "description": "Section CTA button label."
-        },
-        "badgeText": {
-          "type": "string",
-          "minLength": 0,
-          "maxLength": 400,
-          "description": "Section floating badge text, partner attribution, or pipe-separated highlights."
+          "maxLength": 3500,
+          "description": "Optional pipe-delimited section text content synced live to the page."
         },
         "updatedAt": {
           "type": "string",
@@ -337,14 +391,11 @@
       "required": [
         "slotId",
         "page",
-        "sectionLabel",
+        "section",
+        "title",
         "imageUrl",
         "imageAlt",
-        "kicker",
-        "title",
-        "subtitle",
-        "ctaLabel",
-        "badgeText",
+        "contentText",
         "updatedAt"
       ]
     }
@@ -366,7 +417,7 @@
       "schema": {
         "$ref": "#/entities/MaterialAvailability"
       },
-      "description": "Non-PII material catalog items, seasonal availability, and device-uploaded images. Public read for published records; admin-only write."
+      "description": "Non-PII material catalog items, seasonal availability, and Cloudflare R2 images. Public read for published records; admin-only write."
     },
     "/supplyUpdates/{updateId}": {
       "schema": {
@@ -378,7 +429,7 @@
       "schema": {
         "$ref": "#/entities/SiteSectionImage"
       },
-      "description": "Non-PII page and section images across Home, Products, About, Process, Contact, and Global Brand Mark. Public read; admin-only write."
+      "description": "Non-PII page and section images and copy across Home, Products, About, Process, and Contact. Public read; admin-only write."
     }
   }
 }

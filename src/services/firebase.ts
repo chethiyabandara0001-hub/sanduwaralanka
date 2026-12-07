@@ -185,21 +185,25 @@ export async function submitQuotationInquiryRecord(
   const referenceCode = generateInquiryReference();
   const currentUser = auth.currentUser;
 
-  const record: Omit<InquiryRecord, 'id'> = {
+  const record: Omit<InquiryRecord, 'id'> & { updatedAt: unknown } = {
     referenceCode,
-    fullName: payload.fullName.trim(),
-    companyName: payload.companyName.trim(),
-    countryRegion: payload.countryRegion.trim(),
-    email: payload.email.trim(),
-    phoneWhatsApp: payload.phoneWhatsApp.trim(),
-    productsInterested: payload.productsInterested.map((p) => p.trim()).slice(0, 10),
-    requiredQuantity: payload.requiredQuantity.trim(),
-    deliveryDestination: payload.deliveryDestination.trim(),
-    messageSpecifications: payload.messageSpecifications.trim(),
+    fullName: payload.fullName.trim().slice(0, 120),
+    companyName: payload.companyName.trim().slice(0, 140),
+    countryRegion: payload.countryRegion.trim().slice(0, 100),
+    email: payload.email.trim().slice(0, 160),
+    phoneWhatsApp: payload.phoneWhatsApp.trim().slice(0, 40),
+    productsInterested: payload.productsInterested
+      .map((p) => p.trim().slice(0, 120))
+      .filter(Boolean)
+      .slice(0, 10),
+    requiredQuantity: payload.requiredQuantity.trim().slice(0, 240),
+    deliveryDestination: payload.deliveryDestination.trim().slice(0, 240),
+    messageSpecifications: payload.messageSpecifications.trim().slice(0, 3000),
     status: 'new',
     uid: currentUser ? currentUser.uid : null,
-    sourcePage,
+    sourcePage: (sourcePage.trim().startsWith('/') ? sourcePage.trim() : '/contact').slice(0, 120),
     createdAt: serverTimestamp(),
+    updatedAt: serverTimestamp(),
   };
 
   try {
@@ -291,7 +295,10 @@ export async function updateInquiryStatusRecord(
   status: InquiryStatus
 ): Promise<void> {
   try {
-    await updateDoc(doc(db, 'inquiries', inquiryId), { status });
+    await updateDoc(doc(db, 'inquiries', inquiryId), {
+      status,
+      updatedAt: serverTimestamp(),
+    });
   } catch (error) {
     handleFirestoreError(error, OperationType.UPDATE, `inquiries/${inquiryId}`);
   }
@@ -544,8 +551,7 @@ export async function saveMaterialAvailabilityRecord(
     throw new Error(validationError);
   }
 
-  const currentUser = auth.currentUser;
-  const slug = record.slug.trim();
+  const slug = record.slug.trim().slice(0, 80);
 
   try {
     const r2ImageUrl = await migrateLegacyImageToR2Storage(
@@ -554,33 +560,43 @@ export async function saveMaterialAvailabilityRecord(
       slug
     );
 
-    await setDoc(doc(db, 'materialAvailability', slug), {
-      slug,
-      name: record.name.trim(),
-      category: record.category.trim(),
+    const slugTrimmed = slug;
+
+    await setDoc(doc(db, 'materialAvailability', slugTrimmed), {
+      slug: slugTrimmed,
+      name: record.name.trim().slice(0, 140),
+      category: record.category.trim().slice(0, 120),
       filterCategory: record.filterCategory || 'Coconut Husks',
-      shortTagline:
+      shortTagline: (
         record.shortTagline?.trim() ||
-        `${record.category.trim()} sourced from Kurunegala, Sri Lanka.`,
-      description:
+        `${record.category.trim()} sourced from Kurunegala, Sri Lanka.`
+      ).slice(0, 320),
+      description: (
         record.description?.trim() ||
         record.leadTimeNote.trim() ||
-        `${record.name.trim()} available for wholesale supply from Dambadeniya, Kurunegala.`,
+        `${record.name.trim()} available for wholesale supply from Dambadeniya, Kurunegala.`
+      ).slice(0, 2000),
       keyCharacteristics:
         Array.isArray(record.keyCharacteristics) && record.keyCharacteristics.length > 0
-          ? record.keyCharacteristics.map((item) => item.trim()).filter(Boolean).slice(0, 8)
+          ? record.keyCharacteristics
+              .map((item) => item.trim().slice(0, 220))
+              .filter(Boolean)
+              .slice(0, 8)
           : [
               'Sourced from the North Western Coconut Triangle in Kurunegala',
               'Sorted and inspected prior to dispatch',
             ],
       commonApplications:
         Array.isArray(record.commonApplications) && record.commonApplications.length > 0
-          ? record.commonApplications.map((item) => item.trim()).filter(Boolean).slice(0, 8)
+          ? record.commonApplications
+              .map((item) => item.trim().slice(0, 220))
+              .filter(Boolean)
+              .slice(0, 8)
           : ['Commercial processing, agricultural, and wholesale B2B supply'],
       availabilityStatus: record.availabilityStatus,
-      supplyFormat: record.supplyFormat.trim(),
-      moq: record.moq.trim(),
-      leadTimeNote: record.leadTimeNote.trim(),
+      supplyFormat: record.supplyFormat.trim().slice(0, 300),
+      moq: record.moq.trim().slice(0, 200),
+      leadTimeNote: record.leadTimeNote.trim().slice(0, 400),
       image: r2ImageUrl,
       imageAlt: (record.imageAlt || record.name).trim().slice(0, 220),
       highlightBadge: (record.highlightBadge || 'Direct Plantation Supply')
@@ -588,7 +604,6 @@ export async function saveMaterialAvailabilityRecord(
         .slice(0, 90),
       published: Boolean(record.published),
       updatedAt: serverTimestamp(),
-      updatedByEmail: currentUser?.email || '',
     });
     await notifyServerStorefrontCacheInvalidate();
   } catch (error) {
@@ -686,26 +701,21 @@ export async function createSupplyUpdateRecord(draft: {
     throw new Error(validationError);
   }
 
-  const currentUser = auth.currentUser;
   try {
     const r2ImageUrl = draft.image?.trim()
       ? await migrateLegacyImageToR2Storage(draft.image.trim(), 'supply-updates', draft.title)
       : '';
 
     const docRef = await addDoc(collection(db, 'supplyUpdates'), {
-      title: draft.title.trim(),
-      category: draft.category.trim(),
-      summary: draft.summary.trim(),
-      availabilityNote: draft.availabilityNote.trim(),
-      ...(r2ImageUrl
-        ? {
-            image: r2ImageUrl,
-            imageAlt: (draft.imageAlt || draft.title).trim().slice(0, 220),
-          }
-        : {}),
+      title: draft.title.trim().slice(0, 160),
+      category: draft.category.trim().slice(0, 100),
+      summary: draft.summary.trim().slice(0, 1500),
+      availabilityNote: draft.availabilityNote.trim().slice(0, 300),
+      image: r2ImageUrl,
+      imageAlt: r2ImageUrl ? (draft.imageAlt || draft.title).trim().slice(0, 220) : '',
       published: Boolean(draft.published),
       createdAt: serverTimestamp(),
-      createdByEmail: currentUser?.email || '',
+      updatedAt: serverTimestamp(),
     });
     await notifyServerStorefrontCacheInvalidate();
     return docRef.id;
@@ -724,7 +734,26 @@ export async function updateSupplyUpdateRecord(
   >
 ): Promise<void> {
   try {
-    await updateDoc(doc(db, 'supplyUpdates', updateId), patch);
+    const sanitizedPatch: Record<string, unknown> = {
+      updatedAt: serverTimestamp(),
+    };
+    if (typeof patch.title === 'string') {
+      sanitizedPatch['title'] = patch.title.trim().slice(0, 160);
+    }
+    if (typeof patch.category === 'string') {
+      sanitizedPatch['category'] = patch.category.trim().slice(0, 100);
+    }
+    if (typeof patch.summary === 'string') {
+      sanitizedPatch['summary'] = patch.summary.trim().slice(0, 1500);
+    }
+    if (typeof patch.availabilityNote === 'string') {
+      sanitizedPatch['availabilityNote'] = patch.availabilityNote.trim().slice(0, 300);
+    }
+    if (typeof patch.published === 'boolean') {
+      sanitizedPatch['published'] = patch.published;
+    }
+
+    await updateDoc(doc(db, 'supplyUpdates', updateId), sanitizedPatch);
     await notifyServerStorefrontCacheInvalidate();
   } catch (error) {
     handleFirestoreError(error, OperationType.UPDATE, `supplyUpdates/${updateId}`);
@@ -759,8 +788,7 @@ export async function saveSiteSectionImageRecord(draft: {
     throw new Error(validationError);
   }
 
-  const slotId = draft.slotId.trim();
-  const currentUser = auth.currentUser;
+  const slotId = draft.slotId.trim().slice(0, 80);
 
   try {
     const r2ImageUrl = draft.imageUrl.trim()
@@ -770,13 +798,12 @@ export async function saveSiteSectionImageRecord(draft: {
     await setDoc(doc(db, 'siteImages', slotId), {
       slotId,
       page: draft.page.trim(),
-      section: draft.section.trim(),
-      title: draft.title.trim(),
+      section: draft.section.trim().slice(0, 140),
+      title: draft.title.trim().slice(0, 240),
       imageUrl: r2ImageUrl,
       imageAlt: draft.imageAlt.trim().slice(0, 240),
       contentText: (draft.contentText ?? '').trim().slice(0, 3500),
       updatedAt: serverTimestamp(),
-      updatedByEmail: currentUser?.email || '',
     });
     await notifyServerStorefrontCacheInvalidate();
   } catch (error) {

@@ -20,6 +20,20 @@ service cloud.firestore {
       return id is string && id.size() >= 1 && id.size() <= 128 && id.matches('^[a-zA-Z0-9_\\-]+$');
     }
 
+    function isValidMaterialSlug(slug) {
+      return slug is string
+        && slug.size() >= 2
+        && slug.size() <= 80
+        && slug.matches('^[a-z0-9\\-]+$');
+    }
+
+    function isValidSlotId(slotId) {
+      return slotId is string
+        && slotId.size() >= 2
+        && slotId.size() <= 80
+        && slotId.matches('^[a-z0-9_\\-]+$');
+    }
+
     function incoming() {
       return request.resource.data;
     }
@@ -35,106 +49,136 @@ service cloud.firestore {
       );
     }
 
-    function isValidMaterialsList(materials) {
-      return materials is list
-        && materials.size() >= 1
-        && materials.size() <= 8
-        && materials[0] is string
-        && materials[0].size() >= 2
-        && materials[0].size() <= 80
-        && materials[0].matches('^[a-z0-9\\-]+$');
+    function isValidImagePayload(img) {
+      return img is string
+        && img.size() >= 5
+        && img.size() <= 2048
+        && !img.matches('^data:.*')
+        && (
+          img.matches('^/assets/[a-zA-Z0-9_\\-/\\.]+$') ||
+          img.matches('^/api/r2/images/(sanduwara/)?(materials|updates|sections|site-sections|supply-updates)/[a-zA-Z0-9._\\-]+\\.(jpg|jpeg|png|webp|avif)$') ||
+          img.matches('^https://[^\\s]+$')
+        );
+    }
+
+    function isValidOptionalImagePayload(img) {
+      return img is string && (img.size() == 0 || isValidImagePayload(img));
+    }
+
+    function isValidProductsInterestedList(items) {
+      return items is list
+        && items.size() >= 1
+        && items.size() <= 10
+        && items[0] is string
+        && items[0].size() >= 2
+        && items[0].size() <= 120;
     }
 
     function isValidInquiry(data) {
       return data.keys().hasAll([
-          'reference',
+          'referenceCode',
           'fullName',
           'companyName',
+          'countryRegion',
           'email',
-          'phone',
-          'materials',
-          'quantityNotes',
-          'message',
+          'phoneWhatsApp',
+          'productsInterested',
+          'requiredQuantity',
+          'deliveryDestination',
+          'messageSpecifications',
           'status',
-          'submittedByUid',
+          'uid',
+          'sourcePage',
           'createdAt',
           'updatedAt'
         ])
         && data.keys().hasOnly([
-          'reference',
+          'referenceCode',
           'fullName',
           'companyName',
+          'countryRegion',
           'email',
-          'phone',
-          'materials',
-          'quantityNotes',
-          'message',
+          'phoneWhatsApp',
+          'productsInterested',
+          'requiredQuantity',
+          'deliveryDestination',
+          'messageSpecifications',
           'status',
-          'submittedByUid',
+          'uid',
+          'sourcePage',
           'createdAt',
           'updatedAt'
         ])
-        && data.reference is string
-        && data.reference.size() >= 6
-        && data.reference.size() <= 32
-        && data.reference.matches('^SL-[0-9]{6}-[0-9]{6}$')
+        && data.referenceCode is string
+        && data.referenceCode.size() >= 10
+        && data.referenceCode.size() <= 32
+        && data.referenceCode.matches('^SL-[0-9]{6}-[0-9]{4,6}$')
         && data.fullName is string
         && data.fullName.size() >= 2
         && data.fullName.size() <= 120
         && data.companyName is string
         && data.companyName.size() <= 140
+        && data.countryRegion is string
+        && data.countryRegion.size() >= 2
+        && data.countryRegion.size() <= 100
         && data.email is string
         && data.email.size() >= 5
         && data.email.size() <= 160
         && data.email.matches('^[^\\s@]+@[^\\s@]+\\.[^\\s@]{2,}$')
-        && data.phone is string
-        && data.phone.size() >= 7
-        && data.phone.size() <= 30
-        && data.phone.matches('^[+0-9()\\s\\-]{7,30}$')
-        && isValidMaterialsList(data.materials)
-        && data.quantityNotes is string
-        && data.quantityNotes.size() <= 240
-        && data.message is string
-        && data.message.size() >= 10
-        && data.message.size() <= 2000
+        && data.phoneWhatsApp is string
+        && data.phoneWhatsApp.size() >= 6
+        && data.phoneWhatsApp.size() <= 40
+        && isValidProductsInterestedList(data.productsInterested)
+        && data.requiredQuantity is string
+        && data.requiredQuantity.size() <= 240
+        && data.deliveryDestination is string
+        && data.deliveryDestination.size() <= 240
+        && data.messageSpecifications is string
+        && data.messageSpecifications.size() >= 10
+        && data.messageSpecifications.size() <= 3000
         && data.status is string
         && data.status in ['new', 'reviewed', 'quoted', 'closed']
-        && data.submittedByUid is string
-        && data.submittedByUid.size() <= 128
-        && data.submittedByUid.matches('^[a-zA-Z0-9_\\-]*$')
+        && (data.uid == null || isValidId(data.uid))
+        && data.sourcePage is string
+        && data.sourcePage.size() >= 1
+        && data.sourcePage.size() <= 120
+        && data.sourcePage.matches('^/[^\\s]*$')
         && data.createdAt is timestamp
         && data.updatedAt is timestamp;
     }
 
     function isIdentityConsistentOnCreate(data) {
       return isVerifiedUser()
-        ? data.submittedByUid == request.auth.uid
-        : (!isSignedIn() && data.submittedByUid == '');
+        ? data.uid == request.auth.uid
+        : (!isSignedIn() && data.uid == null);
     }
 
-    function isImmutableFieldsPreserved() {
-      return incoming().reference == existing().reference
+    function isInquiryImmutableFieldsPreserved() {
+      return incoming().referenceCode == existing().referenceCode
         && incoming().fullName == existing().fullName
         && incoming().companyName == existing().companyName
+        && incoming().countryRegion == existing().countryRegion
         && incoming().email == existing().email
-        && incoming().phone == existing().phone
-        && incoming().materials == existing().materials
-        && incoming().quantityNotes == existing().quantityNotes
-        && incoming().message == existing().message
-        && incoming().submittedByUid == existing().submittedByUid
+        && incoming().phoneWhatsApp == existing().phoneWhatsApp
+        && incoming().productsInterested == existing().productsInterested
+        && incoming().requiredQuantity == existing().requiredQuantity
+        && incoming().deliveryDestination == existing().deliveryDestination
+        && incoming().messageSpecifications == existing().messageSpecifications
+        && incoming().uid == existing().uid
+        && incoming().sourcePage == existing().sourcePage
         && incoming().createdAt == existing().createdAt;
     }
 
     // Commercial Quotation Inquiries (PII Protected)
     match /inquiries/{inquiryId} {
-      // Strictly protect PII: only admins or the verified creator may read
-      allow get: if isValidId(inquiryId) && isVerifiedUser() && (
-        existing().submittedByUid == request.auth.uid || isAdmin()
+      // Strictly protect PII: only verified admins or the verified creator may read
+      allow get: if isVerifiedUser() && isValidId(inquiryId) && (
+        existing().uid == request.auth.uid || isAdmin()
       );
 
       // Secure list query enforcer: evaluates resource.data directly
       allow list: if isVerifiedUser() && (
-        resource.data.submittedByUid == request.auth.uid || isAdmin()
+        resource.data.uid == request.auth.uid || isAdmin()
       );
 
       // Strictly validated inquiry intake (verified signed-in buyers or guest B2B visitors)
@@ -145,119 +189,138 @@ service cloud.firestore {
         && incoming().updatedAt == request.time
         && isIdentityConsistentOnCreate(incoming());
 
-      // Action-based update: validation helper wraps update; verified admins manage status
-      allow update: if isValidId(inquiryId)
+      // Action-based update: auth -> validation helper -> immutability & key allowlist -> admin check
+      allow update: if isVerifiedUser()
+        && isValidId(inquiryId)
         && isValidInquiry(incoming())
-        && isAdmin()
-        && isImmutableFieldsPreserved()
+        && isInquiryImmutableFieldsPreserved()
         && incoming().updatedAt == request.time
-        && incoming().diff(existing()).affectedKeys().hasOnly(['status', 'updatedAt']);
+        && incoming().diff(existing()).affectedKeys().hasOnly(['status', 'updatedAt'])
+        && isAdmin();
 
       // Only verified admins may delete inquiries
-      allow delete: if isValidId(inquiryId) && isAdmin();
+      allow delete: if isVerifiedUser() && isValidId(inquiryId) && isAdmin();
     }
 
     // Read-only trusted admin registry (prevents privilege escalation)
     match /admins/{userId} {
-      allow get: if isValidId(userId) && isVerifiedUser() && request.auth.uid == userId;
+      allow get: if isVerifiedUser() && isValidId(userId) && request.auth.uid == userId;
       allow list: if false;
       allow create, update, delete: if false;
     }
 
-    function isValidMaterialSlug(slug) {
-      return slug is string
-        && slug.size() >= 2
-        && slug.size() <= 80
-        && slug.matches('^[a-z0-9\\-]+$');
-    }
-
-    function isValidApplicationsList(apps) {
-      return apps is list
-        && apps.size() >= 1
-        && apps.size() <= 6
-        && apps[0] is string
-        && apps[0].size() >= 2
-        && apps[0].size() <= 160;
-    }
-
-    function isValidImagePayload(img) {
-      return img is string
-        && img.size() >= 5
-        && img.size() <= 2048
-        && !img.matches('^data:.*')
-        && (
-          img.matches('^/assets/[a-zA-Z0-9_\\-/\\.]+$') ||
-          img.matches('^/api/r2/images/(materials|updates|sections)/[a-zA-Z0-9_\\-]+\\.(jpg|jpeg|png|webp)$') ||
-          img.matches('^https://[^\\s]+$')
-        );
-    }
-
-    function isValidOptionalImagePayload(img) {
-      return img is string && (img.size() == 0 || isValidImagePayload(img));
+    function isValidBulletList(items) {
+      return items is list
+        && items.size() >= 1
+        && items.size() <= 8
+        && items[0] is string
+        && items[0].size() >= 2
+        && items[0].size() <= 220;
     }
 
     function isValidMaterialAvailability(data, slug) {
       return data.keys().hasAll([
-          'materialSlug',
-          'index',
+          'slug',
           'name',
-          'availability',
-          'note',
-          'shortDescription',
-          'fullDescription',
-          'applications',
-          'imageUrl',
+          'category',
+          'filterCategory',
+          'shortTagline',
+          'description',
+          'keyCharacteristics',
+          'commonApplications',
+          'availabilityStatus',
+          'supplyFormat',
+          'moq',
+          'leadTimeNote',
+          'image',
           'imageAlt',
+          'highlightBadge',
           'published',
           'updatedAt'
         ])
         && data.keys().hasOnly([
-          'materialSlug',
-          'index',
+          'slug',
           'name',
-          'availability',
-          'note',
-          'shortDescription',
-          'fullDescription',
-          'applications',
-          'imageUrl',
+          'category',
+          'filterCategory',
+          'shortTagline',
+          'description',
+          'keyCharacteristics',
+          'commonApplications',
+          'availabilityStatus',
+          'supplyFormat',
+          'moq',
+          'leadTimeNote',
+          'image',
           'imageAlt',
+          'highlightBadge',
           'published',
           'updatedAt'
         ])
-        && isValidMaterialSlug(data.materialSlug)
-        && data.materialSlug == slug
-        && data.index is string
-        && data.index.size() >= 1
-        && data.index.size() <= 10
+        && isValidMaterialSlug(data.slug)
+        && data.slug == slug
         && data.name is string
         && data.name.size() >= 2
-        && data.name.size() <= 120
-        && data.availability is string
-        && data.availability in ['available', 'seasonal-limited', 'by-quotation']
-        && data.note is string
-        && data.note.size() <= 220
-        && data.shortDescription is string
-        && data.shortDescription.size() >= 2
-        && data.shortDescription.size() <= 320
-        && data.fullDescription is string
-        && data.fullDescription.size() >= 2
-        && data.fullDescription.size() <= 900
-        && isValidApplicationsList(data.applications)
-        && isValidImagePayload(data.imageUrl)
+        && data.name.size() <= 140
+        && data.category is string
+        && data.category.size() >= 2
+        && data.category.size() <= 120
+        && data.filterCategory is string
+        && data.filterCategory in ['Coconut Husks', 'Peat & Pith', 'Chips & Mulch', 'Custom Supply']
+        && data.shortTagline is string
+        && data.shortTagline.size() >= 2
+        && data.shortTagline.size() <= 320
+        && data.description is string
+        && data.description.size() >= 2
+        && data.description.size() <= 2000
+        && isValidBulletList(data.keyCharacteristics)
+        && isValidBulletList(data.commonApplications)
+        && data.availabilityStatus is string
+        && data.availabilityStatus in ['in-stock', 'seasonal', 'made-to-order', 'limited']
+        && data.supplyFormat is string
+        && data.supplyFormat.size() >= 2
+        && data.supplyFormat.size() <= 300
+        && data.moq is string
+        && data.moq.size() >= 2
+        && data.moq.size() <= 200
+        && data.leadTimeNote is string
+        && data.leadTimeNote.size() <= 400
+        && isValidImagePayload(data.image)
         && data.imageAlt is string
         && data.imageAlt.size() >= 2
         && data.imageAlt.size() <= 220
+        && data.highlightBadge is string
+        && data.highlightBadge.size() >= 2
+        && data.highlightBadge.size() <= 90
         && data.published is bool
         && data.updatedAt is timestamp;
+    }
+
+    // Public non-PII material catalog, seasonal availability & R2 images (admin-managed)
+    match /materialAvailability/{materialSlug} {
+      allow get: if isValidMaterialSlug(materialSlug) && (existing().published == true || isAdmin());
+      allow list: if resource.data.published == true || isAdmin();
+      allow create: if isVerifiedUser()
+        && isValidMaterialSlug(materialSlug)
+        && isValidMaterialAvailability(incoming(), materialSlug)
+        && incoming().updatedAt == request.time
+        && isAdmin();
+      allow update: if isVerifiedUser()
+        && isValidMaterialSlug(materialSlug)
+        && isValidMaterialAvailability(incoming(), materialSlug)
+        && incoming().updatedAt == request.time
+        && (!('slug' in existing()) || incoming().slug == existing().slug)
+        && isAdmin();
+      allow delete: if isVerifiedUser() && isValidMaterialSlug(materialSlug) && isAdmin();
     }
 
     function isValidSupplyUpdate(data) {
       return data.keys().hasAll([
           'title',
+          'category',
           'summary',
-          'materialSlug',
-          'imageUrl',
+          'availabilityNote',
+          'image',
           'imageAlt',
           'published',
           'createdAt',
@@ -265,22 +328,27 @@ service cloud.firestore {
         ])
         && data.keys().hasOnly([
           'title',
+          'category',
           'summary',
-          'materialSlug',
-          'imageUrl',
+          'availabilityNote',
+          'image',
           'imageAlt',
           'published',
           'createdAt',
           'updatedAt'
         ])
         && data.title is string
-        && data.title.size() >= 3
-        && data.title.size() <= 120
+        && data.title.size() >= 4
+        && data.title.size() <= 160
+        && data.category is string
+        && data.category.size() >= 2
+        && data.category.size() <= 100
         && data.summary is string
         && data.summary.size() >= 10
-        && data.summary.size() <= 600
-        && isValidMaterialSlug(data.materialSlug)
-        && isValidOptionalImagePayload(data.imageUrl)
+        && data.summary.size() <= 1500
+        && data.availabilityNote is string
+        && data.availabilityNote.size() <= 300
+        && isValidOptionalImagePayload(data.image)
         && data.imageAlt is string
         && data.imageAlt.size() <= 220
         && data.published is bool
@@ -288,103 +356,101 @@ service cloud.firestore {
         && data.updatedAt is timestamp;
     }
 
-    // Public non-PII material catalog, seasonal availability & device-uploaded images (admin-managed)
-    match /materialAvailability/{materialSlug} {
-      allow get: if isValidMaterialSlug(materialSlug) && (existing().published == true || isAdmin());
-      allow list: if resource.data.published == true || isAdmin();
-      allow create: if isValidMaterialSlug(materialSlug)
-        && isAdmin()
-        && isValidMaterialAvailability(incoming(), materialSlug)
-        && incoming().updatedAt == request.time;
-      allow update: if isValidMaterialSlug(materialSlug)
-        && isAdmin()
-        && isValidMaterialAvailability(incoming(), materialSlug)
-        && incoming().updatedAt == request.time
-        && incoming().materialSlug == existing().materialSlug;
-      allow delete: if isValidMaterialSlug(materialSlug) && isAdmin();
-    }
-
-    // Public non-PII admin-published commercial supply updates & images
+    // Public non-PII admin-published commercial supply updates & R2 images
     match /supplyUpdates/{updateId} {
       allow get: if isValidId(updateId) && (existing().published == true || isAdmin());
       allow list: if resource.data.published == true || isAdmin();
-      allow create: if isValidId(updateId)
-        && isAdmin()
+      allow create: if isVerifiedUser()
+        && isValidId(updateId)
         && isValidSupplyUpdate(incoming())
         && incoming().createdAt == request.time
-        && incoming().updatedAt == request.time;
-      allow update: if isValidId(updateId)
-        && isAdmin()
+        && incoming().updatedAt == request.time
+        && isAdmin();
+      allow update: if isVerifiedUser()
+        && isValidId(updateId)
         && isValidSupplyUpdate(incoming())
         && incoming().createdAt == existing().createdAt
-        && incoming().updatedAt == request.time;
-      allow delete: if isValidId(updateId) && isAdmin();
+        && incoming().updatedAt == request.time
+        && incoming().diff(existing()).affectedKeys().hasOnly([
+          'title',
+          'category',
+          'summary',
+          'availabilityNote',
+          'published',
+          'updatedAt'
+        ])
+        && isAdmin();
+      allow delete: if isVerifiedUser() && isValidId(updateId) && isAdmin();
     }
 
     function isValidSiteSectionImage(data, slotId) {
       return data.keys().hasAll([
           'slotId',
           'page',
-          'sectionLabel',
+          'section',
+          'title',
           'imageUrl',
           'imageAlt',
-          'kicker',
-          'title',
-          'subtitle',
-          'ctaLabel',
-          'badgeText',
+          'contentText',
           'updatedAt'
         ])
         && data.keys().hasOnly([
           'slotId',
           'page',
-          'sectionLabel',
+          'section',
+          'title',
           'imageUrl',
           'imageAlt',
-          'kicker',
-          'title',
-          'subtitle',
-          'ctaLabel',
-          'badgeText',
+          'contentText',
           'updatedAt'
         ])
-        && isValidMaterialSlug(data.slotId)
+        && isValidSlotId(data.slotId)
         && data.slotId == slotId
         && data.page is string
-        && data.page in ['global', 'home', 'products', 'about', 'process', 'contact']
-        && data.sectionLabel is string
-        && data.sectionLabel.size() >= 2
-        && data.sectionLabel.size() <= 140
+        && data.page in [
+          'Global',
+          'Home',
+          'Products',
+          'About',
+          'Process',
+          'Contact',
+          'global',
+          'home',
+          'products',
+          'about',
+          'process',
+          'contact'
+        ]
+        && data.section is string
+        && data.section.size() >= 2
+        && data.section.size() <= 140
+        && data.title is string
+        && data.title.size() >= 2
+        && data.title.size() <= 240
         && isValidOptionalImagePayload(data.imageUrl)
         && data.imageAlt is string
-        && data.imageAlt.size() <= 220
-        && data.kicker is string
-        && data.kicker.size() <= 120
-        && data.title is string
-        && data.title.size() <= 240
-        && data.subtitle is string
-        && data.subtitle.size() <= 900
-        && data.ctaLabel is string
-        && data.ctaLabel.size() <= 120
-        && data.badgeText is string
-        && data.badgeText.size() <= 400
+        && data.imageAlt.size() <= 240
+        && data.contentText is string
+        && data.contentText.size() <= 3500
         && data.updatedAt is timestamp;
     }
 
-    // Public non-PII page & section images and text managed by administrators
+    // Public non-PII page & section images and copy managed by administrators
     match /siteImages/{slotId} {
-      allow get: if isValidMaterialSlug(slotId);
+      allow get: if isValidSlotId(slotId);
       allow list: if true;
-      allow create: if isValidMaterialSlug(slotId)
-        && isAdmin()
-        && isValidSiteSectionImage(incoming(), slotId)
-        && incoming().updatedAt == request.time;
-      allow update: if isValidMaterialSlug(slotId)
-        && isAdmin()
+      allow create: if isVerifiedUser()
+        && isValidSlotId(slotId)
         && isValidSiteSectionImage(incoming(), slotId)
         && incoming().updatedAt == request.time
-        && incoming().slotId == existing().slotId;
-      allow delete: if isValidMaterialSlug(slotId) && isAdmin();
+        && isAdmin();
+      allow update: if isVerifiedUser()
+        && isValidSlotId(slotId)
+        && isValidSiteSectionImage(incoming(), slotId)
+        && incoming().updatedAt == request.time
+        && (!('slotId' in existing()) || incoming().slotId == existing().slotId)
+        && isAdmin();
+      allow delete: if isVerifiedUser() && isValidSlotId(slotId) && isAdmin();
     }
   }
 }
