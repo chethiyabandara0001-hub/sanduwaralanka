@@ -58,7 +58,7 @@ export const SiteVideosSection: React.FC<SiteVideosSectionProps> = ({
               key={video.id}
               className="rounded-2xl bg-white border border-[#225D2B]/12 overflow-hidden soft-card-shadow flex flex-col"
             >
-              <div className="relative aspect-video bg-[#0F2114] overflow-hidden">
+              <div className="relative aspect-[16/10] sm:aspect-[16/9] bg-[#0F2114] overflow-hidden">
                 <iframe
                   src={video.embedUrl}
                   title={video.title}
@@ -66,7 +66,7 @@ export const SiteVideosSection: React.FC<SiteVideosSectionProps> = ({
                   allowFullScreen
                   loading="lazy"
                   referrerPolicy="strict-origin-when-cross-origin"
-                  className="w-full h-full border-0"
+                  className="w-full h-full border-0 object-contain"
                 />
               </div>
 

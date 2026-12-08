@@ -65,7 +65,7 @@ export const HorizontalVideoGallery: React.FC = () => {
               return (
                 <article
                   key={video.id}
-                  className="group relative aspect-video rounded-2xl bg-[#0F2114] border border-[#225D2B]/15 overflow-hidden soft-card-shadow"
+                  className="group relative aspect-[16/10] sm:aspect-[16/9] rounded-2xl bg-[#0F2114] border border-[#225D2B]/15 overflow-hidden soft-card-shadow"
                 >
                   <iframe
                     src={video.embedUrl}
@@ -74,7 +74,7 @@ export const HorizontalVideoGallery: React.FC = () => {
                     allowFullScreen
                     loading="lazy"
                     referrerPolicy="strict-origin-when-cross-origin"
-                    className="w-full h-full border-0"
+                    className="w-full h-full border-0 object-contain"
                   />
                 </article>
               );
@@ -83,7 +83,7 @@ export const HorizontalVideoGallery: React.FC = () => {
             return (
               <div
                 key={`video-slot-${slotIdx}`}
-                className="relative aspect-video rounded-2xl bg-[#10281E] border border-[#225D2B]/25 text-white/90 flex flex-col items-center justify-center p-5 text-center overflow-hidden soft-card-shadow"
+                className="relative aspect-[16/10] sm:aspect-[16/9] rounded-2xl bg-[#10281E] border border-[#225D2B]/25 text-white/90 flex flex-col items-center justify-center p-5 text-center overflow-hidden soft-card-shadow"
               >
                 <span className="w-12 h-12 rounded-full bg-white/12 border border-white/20 flex items-center justify-center mb-3">
                   <MatIcon className="!w-6 !h-6 !text-[24px] text-[#9AE6A0]">
