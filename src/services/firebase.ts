@@ -9,6 +9,7 @@ import {
 import {
   initializeFirestore,
   persistentLocalCache,
+  persistentMultipleTabManager,
   collection,
   addDoc,
   setDoc,
@@ -19,6 +20,7 @@ import {
   limit,
   onSnapshot,
   getDocs,
+  getDocFromServer,
   serverTimestamp,
   doc,
   getDoc,
@@ -97,11 +99,33 @@ const app = initializeApp(firebaseConfig);
 export const auth = getAuth(app);
 export const db = initializeFirestore(
   app,
-  {
-    localCache: persistentLocalCache(),
-  },
+  typeof window !== 'undefined'
+    ? {
+        localCache: persistentLocalCache({
+          tabManager: persistentMultipleTabManager(),
+        }),
+        experimentalForceLongPolling: true,
+      }
+    : {},
   firebaseConfig.firestoreDatabaseId
 );
+
+export async function testConnection(): Promise<boolean> {
+  if (typeof window === 'undefined') return true;
+  try {
+    await getDocFromServer(doc(db, 'test', 'connection'));
+    return true;
+  } catch (error) {
+    const msg =
+      error instanceof Error ? error.message.toLowerCase() : String(error ?? '').toLowerCase();
+    if (msg.includes('the client is offline') || msg.includes('unavailable')) {
+      console.error('Please check your Firebase configuration.');
+      return false;
+    }
+    return true;
+  }
+}
+void testConnection();
 
 export function isFirestoreQuotaError(error: unknown): boolean {
   if (!error) return false;
@@ -115,6 +139,22 @@ export function isFirestoreQuotaError(error: unknown): boolean {
     msg.includes('quota limit exceeded') ||
     msg.includes('quota exceeded') ||
     msg.includes('free daily')
+  );
+}
+
+export function isFirestoreUnavailableError(error: unknown): boolean {
+  if (!error) return false;
+  const code =
+    typeof error === 'object' && error !== null && 'code' in error
+      ? String((error as { code?: unknown }).code || '').toLowerCase()
+      : '';
+  const msg = (error instanceof Error ? error.message : String(error)).toLowerCase();
+  return (
+    code.includes('unavailable') ||
+    msg.includes('the client is offline') ||
+    msg.includes('could not reach cloud firestore') ||
+    msg.includes('failed to fetch') ||
+    msg.includes('network error')
   );
 }
 
@@ -385,6 +425,10 @@ export function subscribeInquiriesStream(
         notifyFirestoreQuotaExceeded();
         return;
       }
+      if (isFirestoreUnavailableError(error)) {
+        console.warn('Inquiries live stream temporarily offline; using cached state.');
+        return;
+      }
       try {
         handleFirestoreError(error, OperationType.LIST, 'inquiries');
       } catch {
@@ -569,6 +613,10 @@ export function subscribeAdminMaterialsStream(
     (error) => {
       if (isFirestoreQuotaError(error)) {
         notifyFirestoreQuotaExceeded();
+        return;
+      }
+      if (isFirestoreUnavailableError(error)) {
+        console.warn('Materials admin stream temporarily offline; using cached state.');
         return;
       }
       try {
@@ -922,6 +970,10 @@ export function subscribeAdminSupplyUpdatesStream(
         notifyFirestoreQuotaExceeded();
         return;
       }
+      if (isFirestoreUnavailableError(error)) {
+        console.warn('Supply updates stream temporarily offline; using cached state.');
+        return;
+      }
       try {
         handleFirestoreError(error, OperationType.LIST, 'supplyUpdates');
       } catch {
@@ -1096,6 +1148,10 @@ export function subscribeAdminSiteVideosStream(
     (error) => {
       if (isFirestoreQuotaError(error)) {
         notifyFirestoreQuotaExceeded();
+        return;
+      }
+      if (isFirestoreUnavailableError(error)) {
+        console.warn('Site videos stream temporarily offline; using cached state.');
         return;
       }
       try {
@@ -1455,6 +1511,12 @@ export async function fetchPublicStorefrontFallback(): Promise<{
   siteImages: Record<string, { id: string; slotId: string; page: string; section: string; title: string; imageUrl: string; imageAlt: string; contentText?: string }>;
   videos: SiteVideoRecord[];
   quotaExceeded: boolean;
+  fetchedOk: {
+    materials: boolean;
+    updates: boolean;
+    siteImages: boolean;
+    videos: boolean;
+  };
 }> {
   let quotaExceeded = false;
 
@@ -1563,5 +1625,17 @@ export async function fetchPublicStorefrontFallback(): Promise<{
     notifyFirestoreQuotaExceeded();
   }
 
-  return { materials, updates, siteImages, videos, quotaExceeded };
+  return {
+    materials,
+    updates,
+    siteImages,
+    videos,
+    quotaExceeded,
+    fetchedOk: {
+      materials: matRes.status === 'fulfilled',
+      updates: upRes.status === 'fulfilled',
+      siteImages: imgRes.status === 'fulfilled',
+      videos: vidRes.status === 'fulfilled',
+    },
+  };
 }

@@ -67,8 +67,14 @@ function formatAdminError(err: unknown, fallback: string): string {
     return fallback;
   }
   const raw = err.message || fallback;
-  if (raw.startsWith('Firestore Error:')) {
-    const jsonPart = raw.slice('Firestore Error:'.length).trim();
+  const trimmed = raw.trim();
+  const jsonPart = trimmed.startsWith('Firestore Error:')
+    ? trimmed.slice('Firestore Error:'.length).trim()
+    : trimmed.startsWith('{')
+      ? trimmed
+      : '';
+
+  if (jsonPart) {
     try {
       const parsed = JSON.parse(jsonPart) as { error?: string };
       if (parsed?.error) {
@@ -78,6 +84,12 @@ function formatAdminError(err: unknown, fallback: string): string {
         if (parsed.error.includes('Missing or insufficient permissions')) {
           return 'You do not have permission to save this change. Please verify your admin Google account and image URL format.';
         }
+        if (
+          parsed.error.toLowerCase().includes('unavailable') ||
+          parsed.error.toLowerCase().includes('the client is offline')
+        ) {
+          return 'Could not reach Cloud Firestore right now. Please check your internet connection and try again.';
+        }
         return parsed.error;
       }
     } catch {
@@ -86,6 +98,12 @@ function formatAdminError(err: unknown, fallback: string): string {
   }
   if (raw.includes('Cloudflare R2 credentials')) {
     return 'Direct device upload needs Cloudflare R2 storage keys on the server. Use Yard Photo Library or Paste Image URL right now.';
+  }
+  if (
+    raw.toLowerCase().includes('unavailable') ||
+    raw.toLowerCase().includes('the client is offline')
+  ) {
+    return 'Could not reach Cloud Firestore right now. Please check your internet connection and try again.';
   }
   return raw;
 }

@@ -6,23 +6,15 @@ import React, {
   useState,
 } from 'react';
 import { onAuthStateChanged, type User } from 'firebase/auth';
-import {
-  collection,
-  onSnapshot,
-  orderBy,
-  query,
-  where,
-  type Unsubscribe,
-} from 'firebase/firestore';
+import type { Unsubscribe } from 'firebase/firestore';
 import {
   auth,
-  db,
-  OperationType,
-  handleFirestoreError,
   verifyAdminAccess,
   signInWithGooglePopup,
   connectGoogleDrivePopup,
   signOutFirebaseUser,
+  fetchPublicStorefrontFallback,
+  notifyFirestoreQuotaExceeded,
   submitQuotationInquiryRecord,
   subscribeInquiriesStream,
   fetchInquiriesList,
@@ -280,6 +272,7 @@ interface StorefrontSnapshotPayload {
   publishedMaterials?: MaterialAvailabilityRecord[];
   publishedUpdates?: SupplyUpdateRecord[];
   publishedVideos?: SiteVideoRecord[];
+  quotaExceeded?: boolean;
 }
 
 const earlySnapshotPromise: Promise<StorefrontSnapshotPayload | null> =
@@ -389,52 +382,113 @@ export const FirebaseProvider: React.FC<{ children: React.ReactNode }> = ({
   }, []);
 
   useEffect(() => {
-    let firestoreImagesLoaded = false;
-    let firestoreMaterialsLoaded = false;
+    let isMounted = true;
 
-    // 1. Hydrate from fast server/edge REST snapshot
-    const hydrateFromServer = async () => {
+    const applySnapshotData = (data: StorefrontSnapshotPayload) => {
+      if (!isMounted) return;
+
+      if (data.siteImages && Object.keys(data.siteImages).length > 0) {
+        setSiteImages(data.siteImages);
+        saveCachedSiteImages(data.siteImages);
+      }
+      setSiteImagesReady(true);
+
+      if (Array.isArray(data.publishedMaterials) && data.publishedMaterials.length > 0) {
+        setPublishedMaterials(data.publishedMaterials);
+        saveCachedMaterials(data.publishedMaterials);
+      }
+      setMaterialsReady(true);
+
+      if (Array.isArray(data.publishedUpdates)) {
+        setPublishedUpdates(data.publishedUpdates);
+      }
+
+      if (Array.isArray(data.publishedVideos)) {
+        setPublishedVideos(data.publishedVideos);
+        saveCachedVideos(data.publishedVideos);
+      }
+      setVideosReady(true);
+    };
+
+    const loadFromBoundedFirestore = async () => {
       try {
-        const data = await earlySnapshotPromise;
-        if (!data) return;
+        const fallback = await fetchPublicStorefrontFallback();
+        if (!isMounted) return;
 
-        if (
-          !firestoreImagesLoaded &&
-          data.siteImages &&
-          Object.keys(data.siteImages).length > 0
-        ) {
-          setSiteImages(data.siteImages);
-          saveCachedSiteImages(data.siteImages);
-          setSiteImagesReady(true);
+        if (!fallback.quotaExceeded) {
+          if (fallback.fetchedOk.siteImages) {
+            setSiteImages(fallback.siteImages);
+            saveCachedSiteImages(fallback.siteImages);
+          }
+          if (fallback.fetchedOk.materials) {
+            setPublishedMaterials(fallback.materials);
+            saveCachedMaterials(fallback.materials);
+          }
+          if (fallback.fetchedOk.updates) {
+            setPublishedUpdates(fallback.updates);
+          }
+          if (fallback.fetchedOk.videos) {
+            setPublishedVideos(fallback.videos);
+            saveCachedVideos(fallback.videos);
+          }
         }
-        if (
-          !firestoreMaterialsLoaded &&
-          Array.isArray(data.publishedMaterials) &&
-          data.publishedMaterials.length > 0
-        ) {
-          setPublishedMaterials(data.publishedMaterials);
-          saveCachedMaterials(data.publishedMaterials);
-          setMaterialsReady(true);
-        }
-        if (Array.isArray(data.publishedUpdates) && data.publishedUpdates.length > 0) {
-          setPublishedUpdates((prev) =>
-            prev.length === 0 ? data.publishedUpdates! : prev
-          );
-        }
-        if (Array.isArray(data.publishedVideos) && data.publishedVideos.length > 0) {
-          setPublishedVideos(data.publishedVideos);
-          saveCachedVideos(data.publishedVideos);
-        }
-        setVideosReady(true);
       } catch {
-        // Fallback to live Firestore listeners below
+        // Keep cached or catalog defaults if offline
+      } finally {
+        if (isMounted) {
+          setSiteImagesReady(true);
+          setMaterialsReady(true);
+          setVideosReady(true);
+        }
       }
     };
 
-    void hydrateFromServer();
+    // 1. Hydrate from fast server/edge REST snapshot first, falling back to bounded one-time getDocs
+    const hydratePublicStorefront = async () => {
+      try {
+        const data = await earlySnapshotPromise;
+        if (!isMounted) return;
+
+        if (data?.quotaExceeded) {
+          notifyFirestoreQuotaExceeded();
+        }
+
+        const hasSnapshotData = Boolean(
+          data &&
+            ((data.siteImages && Object.keys(data.siteImages).length > 0) ||
+              (Array.isArray(data.publishedMaterials) && data.publishedMaterials.length > 0) ||
+              (Array.isArray(data.publishedUpdates) && data.publishedUpdates.length > 0) ||
+              (Array.isArray(data.publishedVideos) && data.publishedVideos.length > 0))
+        );
+
+        if (hasSnapshotData && data) {
+          applySnapshotData(data);
+          return;
+        }
+
+        if (data?.quotaExceeded) {
+          setSiteImagesReady(true);
+          setMaterialsReady(true);
+          setVideosReady(true);
+          return;
+        }
+      } catch {
+        // Fall through to bounded Firestore read
+      }
+
+      await loadFromBoundedFirestore();
+    };
+
+    const handleCacheInvalidated = () => {
+      void loadFromBoundedFirestore();
+    };
+
+    window.addEventListener('storefront-cache-invalidated', handleCacheInvalidated);
+    void hydratePublicStorefront();
     void checkR2Status();
 
     const safetyTimer = window.setTimeout(() => {
+      if (!isMounted) return;
       setSiteImagesReady(true);
       setMaterialsReady(true);
       setVideosReady(true);
@@ -442,6 +496,7 @@ export const FirebaseProvider: React.FC<{ children: React.ReactNode }> = ({
 
     // 2. Auth state subscription (clears in-memory Drive token on sign-out)
     const unsubAuth = onAuthStateChanged(auth, async (currentUser) => {
+      if (!isMounted) return;
       setUser(currentUser);
       setAuthReady(true);
       if (!currentUser) {
@@ -452,10 +507,12 @@ export const FirebaseProvider: React.FC<{ children: React.ReactNode }> = ({
       }
       setDriveConnected(hasDriveAccessToken());
       const adminOk = await verifyAdminAccess(currentUser);
+      if (!isMounted) return;
       setIsAdmin(adminOk);
       if (adminOk) {
         cleanupLegacyBase64ImagesInFirestore(false)
           .then((report) => {
+            if (!isMounted) return;
             if (
               report.deletedCount > 0 ||
               report.cleanedCount > 0 ||
@@ -469,139 +526,11 @@ export const FirebaseProvider: React.FC<{ children: React.ReactNode }> = ({
       }
     });
 
-    // 3. Public materials subscription
-    const matQuery = query(
-      collection(db, 'materialAvailability'),
-      where('published', '==', true)
-    );
-    const unsubMat = onSnapshot(
-      matQuery,
-      (snapshot) => {
-        firestoreMaterialsLoaded = true;
-        const items: MaterialAvailabilityRecord[] = snapshot.docs.map((docSnap) => {
-          const data = docSnap.data() as Omit<MaterialAvailabilityRecord, 'id'> & {
-            imageUrl?: string;
-          };
-          const rawImg = (data.image || data.imageUrl || '').trim();
-          return {
-            id: docSnap.id,
-            ...data,
-            image: rawImg.toLowerCase().startsWith('data:') ? '' : rawImg,
-          };
-        });
-        items.sort((a, b) => a.name.localeCompare(b.name));
-        setPublishedMaterials(items);
-        saveCachedMaterials(items);
-        setMaterialsReady(true);
-      },
-      (error) => {
-        setMaterialsReady(true);
-        try {
-          handleFirestoreError(error, OperationType.LIST, 'materialAvailability');
-        } catch {
-          // Logged
-        }
-      }
-    );
-
-    // 4. Public supply updates subscription
-    const updatesQuery = query(
-      collection(db, 'supplyUpdates'),
-      where('published', '==', true),
-      orderBy('createdAt', 'desc')
-    );
-    const unsubUpdates = onSnapshot(
-      updatesQuery,
-      (snapshot) => {
-        const items: SupplyUpdateRecord[] = snapshot.docs.map((docSnap) => {
-          const data = docSnap.data() as Omit<SupplyUpdateRecord, 'id'>;
-          const rawImg = (data.image || '').trim();
-          return {
-            id: docSnap.id,
-            ...data,
-            image: rawImg.toLowerCase().startsWith('data:') ? '' : rawImg,
-          };
-        });
-        setPublishedUpdates(items);
-      },
-      (error) => {
-        try {
-          handleFirestoreError(error, OperationType.LIST, 'supplyUpdates');
-        } catch {
-          // Logged
-        }
-      }
-    );
-
-    // 5. Public site section images subscription
-    const imagesCol = collection(db, 'siteImages');
-    const unsubImages = onSnapshot(
-      imagesCol,
-      (snapshot) => {
-        firestoreImagesLoaded = true;
-        const map: Record<string, SiteSectionImageRecord> = {};
-        for (const docSnap of snapshot.docs) {
-          const data = docSnap.data() as Omit<SiteSectionImageRecord, 'id'>;
-          const slotKey = data.slotId || docSnap.id;
-          const cleanUrl = (data.imageUrl || '').trim();
-          const isBase64 = cleanUrl.toLowerCase().startsWith('data:');
-          if (slotKey && !isBase64 && (cleanUrl || data.contentText)) {
-            map[slotKey] = {
-              id: docSnap.id,
-              ...data,
-              imageUrl: cleanUrl,
-              slotId: slotKey,
-            };
-          }
-        }
-        setSiteImages(map);
-        saveCachedSiteImages(map);
-        setSiteImagesReady(true);
-      },
-      (error) => {
-        setSiteImagesReady(true);
-        try {
-          handleFirestoreError(error, OperationType.LIST, 'siteImages');
-        } catch {
-          // Logged
-        }
-      }
-    );
-
-    // 6. Public Google Drive videos subscription
-    const videosQuery = query(
-      collection(db, 'siteVideos'),
-      where('published', '==', true),
-      orderBy('createdAt', 'desc')
-    );
-    const unsubVideos = onSnapshot(
-      videosQuery,
-      (snapshot) => {
-        const items: SiteVideoRecord[] = snapshot.docs.map((docSnap) => ({
-          id: docSnap.id,
-          ...(docSnap.data() as Omit<SiteVideoRecord, 'id'>),
-        }));
-        setPublishedVideos(items);
-        saveCachedVideos(items);
-        setVideosReady(true);
-      },
-      (error) => {
-        setVideosReady(true);
-        try {
-          handleFirestoreError(error, OperationType.LIST, 'siteVideos');
-        } catch {
-          // Logged
-        }
-      }
-    );
-
     return () => {
+      isMounted = false;
       window.clearTimeout(safetyTimer);
+      window.removeEventListener('storefront-cache-invalidated', handleCacheInvalidated);
       unsubAuth();
-      unsubMat();
-      unsubUpdates();
-      unsubImages();
-      unsubVideos();
     };
   }, [checkR2Status]);
 
