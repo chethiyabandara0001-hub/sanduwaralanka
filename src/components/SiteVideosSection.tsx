@@ -1,14 +1,17 @@
 import React from 'react';
 import { useFirebase } from '../hooks/useFirebase';
+import { VideoPlayer } from './VideoPlayer';
 
 interface SiteVideosSectionProps {
   compact?: boolean;
   startIndex?: number;
+  twoColumn?: boolean;
 }
 
 export const SiteVideosSection: React.FC<SiteVideosSectionProps> = ({
   compact = false,
   startIndex = 0,
+  twoColumn = true,
 }) => {
   const { publishedVideos } = useFirebase();
 
@@ -46,11 +49,15 @@ export const SiteVideosSection: React.FC<SiteVideosSectionProps> = ({
 
         <div
           className={`grid gap-6 ${
-            displayVideos.length === 1
-              ? 'grid-cols-1 max-w-4xl mx-auto'
-              : displayVideos.length === 2
-                ? 'grid-cols-1 lg:grid-cols-2'
-                : 'grid-cols-1 md:grid-cols-2 lg:grid-cols-3'
+            twoColumn
+              ? displayVideos.length === 1
+                ? 'grid-cols-1 max-w-3xl mx-auto'
+                : 'grid-cols-1 md:grid-cols-2 max-w-5xl mx-auto'
+              : displayVideos.length === 1
+                ? 'grid-cols-1 max-w-4xl mx-auto'
+                : displayVideos.length === 2
+                  ? 'grid-cols-1 lg:grid-cols-2'
+                  : 'grid-cols-1 md:grid-cols-2 lg:grid-cols-3'
           }`}
         >
           {displayVideos.map((video) => (
@@ -58,15 +65,12 @@ export const SiteVideosSection: React.FC<SiteVideosSectionProps> = ({
               key={video.id}
               className="rounded-2xl bg-white border border-[#225D2B]/12 overflow-hidden soft-card-shadow flex flex-col"
             >
-              <div className="relative aspect-[16/10] sm:aspect-[16/9] bg-[#0F2114] overflow-hidden">
-                <iframe
-                  src={video.embedUrl}
+              <div className="relative aspect-[16/9] bg-[#0F2114] overflow-hidden">
+                <VideoPlayer
+                  driveFileId={video.driveFileId}
+                  embedUrl={video.embedUrl}
                   title={video.title}
-                  allow="autoplay; fullscreen"
-                  allowFullScreen
-                  loading="lazy"
-                  referrerPolicy="strict-origin-when-cross-origin"
-                  className="w-full h-full border-0 object-contain"
+                  className="w-full h-full"
                 />
               </div>
 

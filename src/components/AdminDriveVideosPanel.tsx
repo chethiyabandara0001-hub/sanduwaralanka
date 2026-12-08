@@ -11,6 +11,7 @@ import {
   extractGoogleDriveFileId,
   type DriveVideoUploadStage,
 } from '../services/google-drive';
+import { VideoPlayer } from './VideoPlayer';
 
 interface AdminDriveVideosPanelProps {
   videos: SiteVideoRecord[];
@@ -736,14 +737,11 @@ export const AdminDriveVideosPanel: React.FC<AdminDriveVideosPanelProps> = ({
                 </div>
 
                 <div className="aspect-video rounded-xl overflow-hidden bg-[#0F2114] border border-[#10281E]/10">
-                  <iframe
-                    src={video.embedUrl}
+                  <VideoPlayer
+                    driveFileId={video.driveFileId}
+                    embedUrl={video.embedUrl}
                     title={video.title}
-                    allow="autoplay; fullscreen"
-                    allowFullScreen
-                    loading="lazy"
-                    referrerPolicy="strict-origin-when-cross-origin"
-                    className="w-full h-full border-0"
+                    className="w-full h-full"
                   />
                 </div>
 
