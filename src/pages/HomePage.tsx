@@ -15,6 +15,8 @@ import { animateSwap } from '../services/gsap-motion';
 import { LineIcon } from '../components/LineIcon';
 import { ContactCtaBanner } from '../components/ContactCtaBanner';
 import { OperationsGoogleMap } from '../components/OperationsGoogleMap';
+import { SiteVideosSection } from '../components/SiteVideosSection';
+import { HorizontalVideoGallery } from '../components/HorizontalVideoGallery';
 
 export const HomePage: React.FC = () => {
   useSeo({
@@ -399,6 +401,9 @@ export const HomePage: React.FC = () => {
             </div>
           </div>
         </div>
+
+        {/* Wide 3-Video Horizontal Gallery connected to Firebase -> Google Drive */}
+        <HorizontalVideoGallery />
       </section>
 
       {/* 4. WHY CHOOSE SANDUWARA LANKA? / NATURE'S BEST. OUR PROMISE. */}
@@ -609,8 +614,11 @@ export const HomePage: React.FC = () => {
         </div>
       </section>
 
+      {/* 5B. ADDITIONAL GOOGLE DRIVE OPERATION VIDEOS (4th+ VIDEOS WHEN PRESENT) */}
+      <SiteVideosSection startIndex={3} />
+
       {/* 6. CLIENT PERSPECTIVES / ROUNDED SOFT-SAGE TESTIMONIAL CARD */}
-      <section className="pb-12 sm:pb-14 lg:pb-16 px-4 sm:px-6 lg:px-8 bg-white">
+      <section className="pb-12 sm:pb-14 lg:pb-16 pt-12 sm:pt-14 px-4 sm:px-6 lg:px-8 bg-white">
         <div className="max-w-7xl mx-auto">
           <div
             data-gsap="reveal"

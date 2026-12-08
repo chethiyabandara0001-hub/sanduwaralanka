@@ -21,6 +21,7 @@ import {
   handleFirestoreError,
   verifyAdminAccess,
   signInWithGooglePopup,
+  connectGoogleDrivePopup,
   signOutFirebaseUser,
   submitQuotationInquiryRecord,
   subscribeInquiriesStream,
@@ -42,7 +43,17 @@ import {
   deleteSupplyUpdateRecord,
   saveSiteSectionImageRecord,
   resetSiteSectionImageRecord,
+  subscribeAdminSiteVideosStream,
+  uploadAndCreateSiteVideoRecord,
+  createLinkedSiteVideoRecord,
+  updateSiteVideoRecord,
+  deleteSiteVideoRecord,
 } from '../services/firebase';
+import {
+  clearDriveAccessToken,
+  hasDriveAccessToken,
+  type DriveVideoUploadStage,
+} from '../services/google-drive';
 import {
   MATERIALS,
   SITE_IMAGES,
@@ -56,6 +67,8 @@ import type {
   MaterialAvailabilityRecord,
   R2StorageStatus,
   SiteSectionImageRecord,
+  SiteVideoCategory,
+  SiteVideoRecord,
   SupplyUpdateRecord,
 } from '../types';
 
@@ -63,11 +76,14 @@ export interface FirebaseContextValue {
   user: User | null;
   authReady: boolean;
   isAdmin: boolean;
+  driveConnected: boolean;
   publishedMaterials: MaterialAvailabilityRecord[];
   publishedUpdates: SupplyUpdateRecord[];
+  publishedVideos: SiteVideoRecord[];
   siteImages: Record<string, SiteSectionImageRecord>;
   siteImagesReady: boolean;
   materialsReady: boolean;
+  videosReady: boolean;
   publicSyncReady: boolean;
   r2Status: R2StorageStatus;
   liveCatalogMaterials: MaterialItem[];
@@ -83,6 +99,7 @@ export interface FirebaseContextValue {
   getSectionSlotText: (slotId: string, fallbackText?: string) => string;
   getSectionSlotParts: (slotId: string, fallbackParts: string[]) => string[];
   signInWithGoogle: () => Promise<User | null>;
+  connectGoogleDrive: () => Promise<boolean>;
   signOutUser: () => Promise<void>;
   submitQuotationInquiry: (
     payload: InquiryFormPayload,
@@ -149,10 +166,38 @@ export interface FirebaseContextValue {
     allowEmptyImage?: boolean;
   }) => Promise<void>;
   resetSiteSectionImage: (slotId: string) => Promise<void>;
+  subscribeAdminSiteVideos: (
+    onUpdate: (items: SiteVideoRecord[]) => void
+  ) => Unsubscribe;
+  uploadAndCreateSiteVideo: (params: {
+    file: File;
+    title: string;
+    description: string;
+    category: SiteVideoCategory;
+    published: boolean;
+    onStage?: (stage: DriveVideoUploadStage, detail?: string) => void;
+    onProgress?: (percent: number, loadedBytes: number, totalBytes: number) => void;
+  }) => Promise<{ id: string; driveFileId: string; sharingWarning?: string }>;
+  createLinkedSiteVideo: (draft: {
+    title: string;
+    description: string;
+    category: SiteVideoCategory;
+    driveUrlOrId: string;
+    published: boolean;
+  }) => Promise<string>;
+  updateSiteVideo: (
+    videoId: string,
+    patch: Partial<Pick<SiteVideoRecord, 'title' | 'description' | 'category' | 'published'>>
+  ) => Promise<void>;
+  deleteSiteVideo: (
+    videoId: string,
+    options?: { driveFileId?: string; alsoDeleteFromDrive?: boolean }
+  ) => Promise<void>;
 }
 
 const SITE_IMAGES_CACHE_KEY = 'sanduwara_site_images';
 const MATERIALS_CACHE_KEY = 'sanduwara_materials';
+const VIDEOS_CACHE_KEY = 'sanduwara_videos';
 
 function readCachedSiteImages(): Record<string, SiteSectionImageRecord> {
   if (typeof window === 'undefined') return {};
@@ -205,10 +250,32 @@ function saveCachedMaterials(items: MaterialAvailabilityRecord[]): void {
   }
 }
 
+function readCachedVideos(): SiteVideoRecord[] {
+  if (typeof window === 'undefined') return [];
+  try {
+    const raw = localStorage.getItem(VIDEOS_CACHE_KEY);
+    if (!raw) return [];
+    const parsed = JSON.parse(raw) as SiteVideoRecord[];
+    return Array.isArray(parsed) ? parsed : [];
+  } catch {
+    return [];
+  }
+}
+
+function saveCachedVideos(items: SiteVideoRecord[]): void {
+  if (typeof window === 'undefined') return;
+  try {
+    localStorage.setItem(VIDEOS_CACHE_KEY, JSON.stringify(items));
+  } catch {
+    // Ignore storage errors
+  }
+}
+
 interface StorefrontSnapshotPayload {
   siteImages?: Record<string, SiteSectionImageRecord>;
   publishedMaterials?: MaterialAvailabilityRecord[];
   publishedUpdates?: SupplyUpdateRecord[];
+  publishedVideos?: SiteVideoRecord[];
 }
 
 const earlySnapshotPromise: Promise<StorefrontSnapshotPayload | null> =
@@ -226,14 +293,19 @@ export const FirebaseProvider: React.FC<{ children: React.ReactNode }> = ({
   const [user, setUser] = useState<User | null>(null);
   const [authReady, setAuthReady] = useState<boolean>(false);
   const [isAdmin, setIsAdmin] = useState<boolean>(false);
+  const [driveConnected, setDriveConnected] = useState<boolean>(() =>
+    hasDriveAccessToken()
+  );
 
   const initialSiteImages = useMemo(() => readCachedSiteImages(), []);
   const initialMaterials = useMemo(() => readCachedMaterials(), []);
+  const initialVideos = useMemo(() => readCachedVideos(), []);
 
   const [publishedMaterials, setPublishedMaterials] = useState<
     MaterialAvailabilityRecord[]
   >(initialMaterials);
   const [publishedUpdates, setPublishedUpdates] = useState<SupplyUpdateRecord[]>([]);
+  const [publishedVideos, setPublishedVideos] = useState<SiteVideoRecord[]>(initialVideos);
   const [siteImages, setSiteImages] =
     useState<Record<string, SiteSectionImageRecord>>(initialSiteImages);
   const [siteImagesReady, setSiteImagesReady] = useState<boolean>(
@@ -241,6 +313,9 @@ export const FirebaseProvider: React.FC<{ children: React.ReactNode }> = ({
   );
   const [materialsReady, setMaterialsReady] = useState<boolean>(
     initialMaterials.length > 0
+  );
+  const [videosReady, setVideosReady] = useState<boolean>(
+    initialVideos.length > 0
   );
 
   const [r2Status, setR2Status] = useState<R2StorageStatus>({
@@ -338,6 +413,11 @@ export const FirebaseProvider: React.FC<{ children: React.ReactNode }> = ({
             prev.length === 0 ? data.publishedUpdates! : prev
           );
         }
+        if (Array.isArray(data.publishedVideos) && data.publishedVideos.length > 0) {
+          setPublishedVideos(data.publishedVideos);
+          saveCachedVideos(data.publishedVideos);
+        }
+        setVideosReady(true);
       } catch {
         // Fallback to live Firestore listeners below
       }
@@ -349,12 +429,20 @@ export const FirebaseProvider: React.FC<{ children: React.ReactNode }> = ({
     const safetyTimer = window.setTimeout(() => {
       setSiteImagesReady(true);
       setMaterialsReady(true);
+      setVideosReady(true);
     }, 3500);
 
-    // 2. Auth state subscription
+    // 2. Auth state subscription (clears in-memory Drive token on sign-out)
     const unsubAuth = onAuthStateChanged(auth, async (currentUser) => {
       setUser(currentUser);
       setAuthReady(true);
+      if (!currentUser) {
+        clearDriveAccessToken();
+        setDriveConnected(false);
+        setIsAdmin(false);
+        return;
+      }
+      setDriveConnected(hasDriveAccessToken());
       const adminOk = await verifyAdminAccess(currentUser);
       setIsAdmin(adminOk);
     });
@@ -449,12 +537,40 @@ export const FirebaseProvider: React.FC<{ children: React.ReactNode }> = ({
       }
     );
 
+    // 6. Public Google Drive videos subscription
+    const videosQuery = query(
+      collection(db, 'siteVideos'),
+      where('published', '==', true),
+      orderBy('createdAt', 'desc')
+    );
+    const unsubVideos = onSnapshot(
+      videosQuery,
+      (snapshot) => {
+        const items: SiteVideoRecord[] = snapshot.docs.map((docSnap) => ({
+          id: docSnap.id,
+          ...(docSnap.data() as Omit<SiteVideoRecord, 'id'>),
+        }));
+        setPublishedVideos(items);
+        saveCachedVideos(items);
+        setVideosReady(true);
+      },
+      (error) => {
+        setVideosReady(true);
+        try {
+          handleFirestoreError(error, OperationType.LIST, 'siteVideos');
+        } catch {
+          // Logged
+        }
+      }
+    );
+
     return () => {
       window.clearTimeout(safetyTimer);
       unsubAuth();
       unsubMat();
       unsubUpdates();
       unsubImages();
+      unsubVideos();
     };
   }, [checkR2Status]);
 
@@ -629,6 +745,7 @@ export const FirebaseProvider: React.FC<{ children: React.ReactNode }> = ({
   const signInWithGoogle = useCallback(async () => {
     try {
       const signedInUser = await signInWithGooglePopup();
+      setDriveConnected(hasDriveAccessToken());
       const adminOk = await verifyAdminAccess(signedInUser);
       setIsAdmin(adminOk);
       return signedInUser;
@@ -638,8 +755,18 @@ export const FirebaseProvider: React.FC<{ children: React.ReactNode }> = ({
     }
   }, []);
 
+  const connectGoogleDrive = useCallback(async () => {
+    const res = await connectGoogleDrivePopup();
+    setUser(res.user);
+    const adminOk = await verifyAdminAccess(res.user);
+    setIsAdmin(adminOk);
+    setDriveConnected(res.connected);
+    return res.connected;
+  }, []);
+
   const signOutUser = useCallback(async () => {
     await signOutFirebaseUser();
+    setDriveConnected(false);
     setIsAdmin(false);
   }, []);
 
@@ -687,16 +814,55 @@ export const FirebaseProvider: React.FC<{ children: React.ReactNode }> = ({
     []
   );
 
+  const uploadAndCreateSiteVideo = useCallback(
+    async (params: {
+      file: File;
+      title: string;
+      description: string;
+      category: SiteVideoCategory;
+      published: boolean;
+      onStage?: (stage: DriveVideoUploadStage, detail?: string) => void;
+      onProgress?: (percent: number, loadedBytes: number, totalBytes: number) => void;
+    }) => {
+      try {
+        const res = await uploadAndCreateSiteVideoRecord(params);
+        setDriveConnected(hasDriveAccessToken());
+        return res;
+      } catch (err) {
+        setDriveConnected(hasDriveAccessToken());
+        throw err;
+      }
+    },
+    []
+  );
+
+  const deleteSiteVideo = useCallback(
+    async (
+      videoId: string,
+      options?: { driveFileId?: string; alsoDeleteFromDrive?: boolean }
+    ) => {
+      try {
+        await deleteSiteVideoRecord(videoId, options);
+      } finally {
+        setDriveConnected(hasDriveAccessToken());
+      }
+    },
+    []
+  );
+
   const contextValue = useMemo<FirebaseContextValue>(
     () => ({
       user,
       authReady,
       isAdmin,
+      driveConnected,
       publishedMaterials,
       publishedUpdates,
+      publishedVideos,
       siteImages,
       siteImagesReady,
       materialsReady,
+      videosReady,
       publicSyncReady,
       r2Status,
       liveCatalogMaterials,
@@ -706,6 +872,7 @@ export const FirebaseProvider: React.FC<{ children: React.ReactNode }> = ({
       getSectionSlotText,
       getSectionSlotParts,
       signInWithGoogle,
+      connectGoogleDrive,
       signOutUser,
       submitQuotationInquiry: submitQuotationInquiryRecord,
       subscribeInquiries,
@@ -727,16 +894,24 @@ export const FirebaseProvider: React.FC<{ children: React.ReactNode }> = ({
       deleteSupplyUpdate: deleteSupplyUpdateRecord,
       saveSiteSectionImage: saveSiteSectionImageRecord,
       resetSiteSectionImage,
+      subscribeAdminSiteVideos: subscribeAdminSiteVideosStream,
+      uploadAndCreateSiteVideo,
+      createLinkedSiteVideo: createLinkedSiteVideoRecord,
+      updateSiteVideo: updateSiteVideoRecord,
+      deleteSiteVideo,
     }),
     [
       user,
       authReady,
       isAdmin,
+      driveConnected,
       publishedMaterials,
       publishedUpdates,
+      publishedVideos,
       siteImages,
       siteImagesReady,
       materialsReady,
+      videosReady,
       publicSyncReady,
       r2Status,
       liveCatalogMaterials,
@@ -746,12 +921,15 @@ export const FirebaseProvider: React.FC<{ children: React.ReactNode }> = ({
       getSectionSlotText,
       getSectionSlotParts,
       signInWithGoogle,
+      connectGoogleDrive,
       signOutUser,
       subscribeInquiries,
       fetchInquiries,
       checkR2Status,
       ensureInitialCatalogInFirestore,
       resetSiteSectionImage,
+      uploadAndCreateSiteVideo,
+      deleteSiteVideo,
     ]
   );
 

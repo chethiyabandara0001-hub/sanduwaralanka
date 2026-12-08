@@ -398,6 +398,94 @@
         "contentText",
         "updatedAt"
       ]
+    },
+    "SiteVideo": {
+      "title": "SiteVideo",
+      "description": "Non-PII Google Drive hosted video showcase entry uploaded or linked by administrators and published live to the website.",
+      "type": "object",
+      "properties": {
+        "title": {
+          "type": "string",
+          "minLength": 2,
+          "maxLength": 140,
+          "description": "Display title shown above the embedded video player."
+        },
+        "description": {
+          "type": "string",
+          "minLength": 0,
+          "maxLength": 600,
+          "description": "Optional short caption describing the yard, harvest, or processing footage."
+        },
+        "category": {
+          "type": "string",
+          "enum": [
+            "Operations & Yard",
+            "Processing & Sorting",
+            "Materials Showcase",
+            "Dispatch & Loading"
+          ],
+          "description": "Video topic category."
+        },
+        "driveFileId": {
+          "type": "string",
+          "minLength": 10,
+          "maxLength": 120,
+          "pattern": "^[a-zA-Z0-9_\\-]+$",
+          "description": "Google Drive file identifier."
+        },
+        "embedUrl": {
+          "type": "string",
+          "minLength": 38,
+          "maxLength": 200,
+          "pattern": "^https://drive\\.google\\.com/file/d/[a-zA-Z0-9_\\-]+/preview$",
+          "description": "Google Drive iframe preview embed URL."
+        },
+        "driveViewUrl": {
+          "type": "string",
+          "minLength": 35,
+          "maxLength": 200,
+          "pattern": "^https://drive\\.google\\.com/file/d/[a-zA-Z0-9_\\-]+/view$",
+          "description": "Direct Google Drive viewer URL."
+        },
+        "mimeType": {
+          "type": "string",
+          "minLength": 5,
+          "maxLength": 100,
+          "pattern": "^video/[a-zA-Z0-9.+_\\-]+$",
+          "description": "Video MIME type (e.g. video/mp4, video/webm)."
+        },
+        "fileSizeBytes": {
+          "type": "integer",
+          "description": "Video file size in bytes (0 when linked externally)."
+        },
+        "published": {
+          "type": "boolean",
+          "description": "Controls live visibility on the public website."
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server timestamp when the video record was created."
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server timestamp of the latest metadata update."
+        }
+      },
+      "required": [
+        "title",
+        "description",
+        "category",
+        "driveFileId",
+        "embedUrl",
+        "driveViewUrl",
+        "mimeType",
+        "fileSizeBytes",
+        "published",
+        "createdAt",
+        "updatedAt"
+      ]
     }
   },
   "firestore": {
@@ -430,6 +518,12 @@
         "$ref": "#/entities/SiteSectionImage"
       },
       "description": "Non-PII page and section images and copy across Home, Products, About, Process, and Contact. Public read; admin-only write."
+    },
+    "/siteVideos/{videoId}": {
+      "schema": {
+        "$ref": "#/entities/SiteVideo"
+      },
+      "description": "Non-PII Google Drive video showcase entries synced live to the public website. Public read strictly for published videos; admin-only write."
     }
   }
 }

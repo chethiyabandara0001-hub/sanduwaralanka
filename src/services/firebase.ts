@@ -35,13 +35,26 @@ import {
   type AdminInquiryRecord,
   type InquiryStatus,
   type MaterialAvailabilityRecord,
-  type SiteSectionImageRecord,
+  type SiteVideoCategory,
+  type SiteVideoRecord,
   type SupplyUpdateRecord,
   prepareImageBlobForR2Upload,
   validateMaterialAvailabilityDraft,
   validateSiteSectionImageDraft,
+  validateSiteVideoDraft,
   validateSupplyUpdateDraft,
 } from '../lib/admin';
+import {
+  SCOPES,
+  buildGoogleDriveVideoUrls,
+  clearDriveAccessToken,
+  deleteVideoFromGoogleDrive,
+  extractGoogleDriveFileId,
+  hasDriveAccessToken,
+  setDriveAccessToken,
+  uploadVideoToGoogleDrive,
+  type DriveVideoUploadStage,
+} from './google-drive';
 import { MATERIALS, SITE_IMAGE_SLOTS } from '../lib/catalog';
 
 export enum OperationType {
@@ -168,13 +181,52 @@ export async function verifyAdminAccess(currentUser: User | null): Promise<boole
   }
 }
 
-export async function signInWithGooglePopup(): Promise<User | null> {
+function createGoogleOAuthProvider(forceConsent = false): GoogleAuthProvider {
   const provider = new GoogleAuthProvider();
+  for (const scope of SCOPES) {
+    provider.addScope(scope);
+  }
+  if (forceConsent) {
+    const params: Record<string, string> = { prompt: 'consent' };
+    if (auth.currentUser?.email) {
+      params.login_hint = auth.currentUser.email;
+    }
+    provider.setCustomParameters(params);
+  }
+  return provider;
+}
+
+export async function signInWithGooglePopup(): Promise<User | null> {
+  const provider = createGoogleOAuthProvider(false);
   const credential = await signInWithPopup(auth, provider);
+  const oauthCred = GoogleAuthProvider.credentialFromResult(credential);
+  if (oauthCred?.accessToken) {
+    setDriveAccessToken(oauthCred.accessToken);
+  }
   return credential.user;
 }
 
+export async function connectGoogleDrivePopup(): Promise<{
+  user: User;
+  connected: boolean;
+}> {
+  const provider = createGoogleOAuthProvider(true);
+  const result = await signInWithPopup(auth, provider);
+  const oauthCred = GoogleAuthProvider.credentialFromResult(result);
+  if (!oauthCred?.accessToken) {
+    throw new Error(
+      'Google did not return a Drive access token. Please allow Google Drive permission in the sign-in window.'
+    );
+  }
+  setDriveAccessToken(oauthCred.accessToken);
+  return {
+    user: result.user,
+    connected: hasDriveAccessToken(),
+  };
+}
+
 export async function signOutFirebaseUser(): Promise<void> {
+  clearDriveAccessToken();
   await signOut(auth);
 }
 
@@ -890,5 +942,174 @@ export async function resetSiteSectionImageRecord(
     await notifyServerStorefrontCacheInvalidate();
   } catch (error) {
     handleFirestoreError(error, OperationType.DELETE, `siteImages/${cleanId}`);
+  }
+}
+
+export function subscribeAdminSiteVideosStream(
+  onUpdate: (items: SiteVideoRecord[]) => void
+): Unsubscribe {
+  const q = query(collection(db, 'siteVideos'), orderBy('createdAt', 'desc'));
+  return onSnapshot(
+    q,
+    (snapshot) => {
+      const items: SiteVideoRecord[] = snapshot.docs.map((docSnap) => {
+        const data = docSnap.data() as Omit<SiteVideoRecord, 'id'>;
+        return {
+          id: docSnap.id,
+          ...data,
+          createdAtIso: formatTimestampIso(data.createdAt),
+        };
+      });
+      onUpdate(items);
+    },
+    (error) => {
+      try {
+        handleFirestoreError(error, OperationType.LIST, 'siteVideos');
+      } catch {
+        // Logged
+      }
+    }
+  );
+}
+
+export async function uploadAndCreateSiteVideoRecord(params: {
+  file: File;
+  title: string;
+  description: string;
+  category: SiteVideoCategory;
+  published: boolean;
+  onStage?: (stage: DriveVideoUploadStage, detail?: string) => void;
+  onProgress?: (percent: number, loadedBytes: number, totalBytes: number) => void;
+}): Promise<{ id: string; driveFileId: string; sharingWarning?: string }> {
+  const titleTrimmed = (params.title || params.file.name.replace(/\.[^.]+$/, '')).trim().slice(0, 140);
+  const descTrimmed = (params.description || '').trim().slice(0, 600);
+
+  if (titleTrimmed.length < 2) {
+    throw new Error('Please enter a video title (at least 2 characters).');
+  }
+
+  const uploaded = await uploadVideoToGoogleDrive(params.file, {
+    title: titleTrimmed,
+    onStage: params.onStage,
+    onProgress: params.onProgress,
+  });
+
+  params.onStage?.('saving', 'Saving published video entry to website catalog...');
+
+  const draftError = validateSiteVideoDraft({
+    title: titleTrimmed,
+    description: descTrimmed,
+    category: params.category,
+    driveFileId: uploaded.driveFileId,
+  });
+  if (draftError) {
+    throw new Error(draftError);
+  }
+
+  try {
+    const docRef = await addDoc(collection(db, 'siteVideos'), {
+      title: titleTrimmed,
+      description: descTrimmed,
+      category: params.category,
+      driveFileId: uploaded.driveFileId,
+      embedUrl: uploaded.embedUrl,
+      driveViewUrl: uploaded.driveViewUrl,
+      mimeType: uploaded.mimeType,
+      fileSizeBytes: uploaded.fileSizeBytes,
+      published: Boolean(params.published),
+      createdAt: serverTimestamp(),
+      updatedAt: serverTimestamp(),
+    });
+    await notifyServerStorefrontCacheInvalidate();
+    params.onStage?.('done', 'Video uploaded to Google Drive and published!');
+    return {
+      id: docRef.id,
+      driveFileId: uploaded.driveFileId,
+      sharingWarning: uploaded.sharingWarning,
+    };
+  } catch (error) {
+    handleFirestoreError(error, OperationType.CREATE, 'siteVideos');
+  }
+}
+
+export async function createLinkedSiteVideoRecord(draft: {
+  title: string;
+  description: string;
+  category: SiteVideoCategory;
+  driveUrlOrId: string;
+  published: boolean;
+}): Promise<string> {
+  const driveFileId = extractGoogleDriveFileId(draft.driveUrlOrId) || '';
+  const validationError = validateSiteVideoDraft({
+    title: draft.title,
+    description: draft.description,
+    category: draft.category,
+    driveFileId,
+  });
+  if (validationError) {
+    throw new Error(validationError);
+  }
+
+  const urls = buildGoogleDriveVideoUrls(driveFileId);
+  try {
+    const docRef = await addDoc(collection(db, 'siteVideos'), {
+      title: draft.title.trim().slice(0, 140),
+      description: (draft.description || '').trim().slice(0, 600),
+      category: draft.category,
+      driveFileId: urls.driveFileId,
+      embedUrl: urls.embedUrl,
+      driveViewUrl: urls.driveViewUrl,
+      mimeType: 'video/mp4',
+      fileSizeBytes: 0,
+      published: Boolean(draft.published),
+      createdAt: serverTimestamp(),
+      updatedAt: serverTimestamp(),
+    });
+    await notifyServerStorefrontCacheInvalidate();
+    return docRef.id;
+  } catch (error) {
+    handleFirestoreError(error, OperationType.CREATE, 'siteVideos');
+  }
+}
+
+export async function updateSiteVideoRecord(
+  videoId: string,
+  patch: Partial<Pick<SiteVideoRecord, 'title' | 'description' | 'category' | 'published'>>
+): Promise<void> {
+  try {
+    const sanitized: Record<string, unknown> = {
+      updatedAt: serverTimestamp(),
+    };
+    if (typeof patch.title === 'string') {
+      sanitized['title'] = patch.title.trim().slice(0, 140);
+    }
+    if (typeof patch.description === 'string') {
+      sanitized['description'] = patch.description.trim().slice(0, 600);
+    }
+    if (patch.category) {
+      sanitized['category'] = patch.category;
+    }
+    if (typeof patch.published === 'boolean') {
+      sanitized['published'] = patch.published;
+    }
+    await updateDoc(doc(db, 'siteVideos', videoId), sanitized);
+    await notifyServerStorefrontCacheInvalidate();
+  } catch (error) {
+    handleFirestoreError(error, OperationType.UPDATE, `siteVideos/${videoId}`);
+  }
+}
+
+export async function deleteSiteVideoRecord(
+  videoId: string,
+  options?: { driveFileId?: string; alsoDeleteFromDrive?: boolean }
+): Promise<void> {
+  if (options?.alsoDeleteFromDrive && options.driveFileId) {
+    await deleteVideoFromGoogleDrive(options.driveFileId);
+  }
+  try {
+    await deleteDoc(doc(db, 'siteVideos', videoId));
+    await notifyServerStorefrontCacheInvalidate();
+  } catch (error) {
+    handleFirestoreError(error, OperationType.DELETE, `siteVideos/${videoId}`);
   }
 }

@@ -20,6 +20,7 @@ export async function onRequestGet(context: PagesContext): Promise<Response> {
         siteImages: {},
         publishedMaterials: [],
         publishedUpdates: [],
+        publishedVideos: [],
         fetchedAt: Date.now(),
       }),
       {

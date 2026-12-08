@@ -1,6 +1,7 @@
 import React, { useEffect, useMemo, useState } from 'react';
 import { Link } from 'react-router-dom';
 import { MatIcon } from '../components/MatIcon';
+import { AdminDriveVideosPanel } from '../components/AdminDriveVideosPanel';
 import {
   BUSINESS_INFO,
   MATERIALS,
@@ -25,6 +26,7 @@ import type {
   InquiryStatus,
   MaterialAvailabilityRecord,
   MaterialStockStatus,
+  SiteVideoRecord,
   SupplyUpdateRecord,
 } from '../types';
 import { useFirebase } from '../hooks/useFirebase';
@@ -104,6 +106,7 @@ export const AdminPage: React.FC = () => {
   const [inquiries, setInquiries] = useState<AdminInquiryRecord[]>([]);
   const [materials, setMaterials] = useState<MaterialAvailabilityRecord[]>([]);
   const [updates, setUpdates] = useState<SupplyUpdateRecord[]>([]);
+  const [videos, setVideos] = useState<SiteVideoRecord[]>([]);
   const [loadingData, setLoadingData] = useState(false);
 
   // Inquiries filter & selection state
@@ -196,6 +199,7 @@ export const AdminPage: React.FC = () => {
       setInquiries([]);
       setMaterials([]);
       setUpdates([]);
+      setVideos([]);
       return;
     }
 
@@ -230,10 +234,15 @@ export const AdminPage: React.FC = () => {
       setUpdates(records);
     });
 
+    const unsubVideos = firebase.subscribeAdminSiteVideos((records) => {
+      setVideos(records);
+    });
+
     return () => {
       unsubInquiries();
       unsubMaterials();
       unsubUpdates();
+      unsubVideos();
     };
   }, [
     firebase.user,
@@ -242,6 +251,7 @@ export const AdminPage: React.FC = () => {
     firebase.subscribeInquiries,
     firebase.subscribeAdminMaterials,
     firebase.subscribeAdminSupplyUpdates,
+    firebase.subscribeAdminSiteVideos,
   ]);
 
   const metrics = useMemo(
@@ -1321,6 +1331,22 @@ export const AdminPage: React.FC = () => {
                   <span>Dispatch Notices</span>
                   <span className="ml-1 px-2 py-0.5 rounded-full text-[11px] bg-black/10">
                     {updates.length}
+                  </span>
+                </button>
+
+                <button
+                  type="button"
+                  onClick={() => setActiveSection('videos')}
+                  className={`inline-flex items-center gap-2 px-4 py-2.5 rounded-xl text-xs sm:text-sm font-semibold transition-all ${
+                    activeSection === 'videos'
+                      ? 'bg-[#10281E] text-[#F9F6F0] shadow-sm'
+                      : 'bg-white text-[#1C2A21] border border-[#10281E]/12 hover:bg-[#10281E]/5'
+                  }`}
+                >
+                  <MatIcon className="!w-4 !h-4 !text-[17px]">ondemand_video</MatIcon>
+                  <span>Videos (Drive)</span>
+                  <span className="ml-1 px-2 py-0.5 rounded-full text-[11px] bg-black/10">
+                    {videos.length}
                   </span>
                 </button>
               </div>
@@ -3495,6 +3521,13 @@ export const AdminPage: React.FC = () => {
                   )}
                 </div>
               </div>
+            )}
+
+            {/* ============================================================== */}
+            {/* SECTION 5: GOOGLE DRIVE SITE VIDEOS */}
+            {/* ============================================================== */}
+            {activeSection === 'videos' && (
+              <AdminDriveVideosPanel videos={videos} formatDate={formatDate} />
             )}
           </div>
         )}

@@ -146,3 +146,26 @@ test('SiteSectionImage collection supports underscore slot IDs (e.g. home_hero_s
     /match \/siteImages\/\{slotId\}[\s\S]*incoming\(\)\.slotId == existing\(\)\.slotId/,
   );
 });
+
+test('SiteVideo collection enforces Google Drive URLs, blueprint bounds, published-only public reads, and admin-only writes', () => {
+  const rules = readRules();
+  const videoProps = blueprint.entities.SiteVideo.properties;
+
+  assert.ok(rules.includes(`data.title.size() >= ${videoProps.title.minLength}`));
+  assert.ok(rules.includes(`data.title.size() <= ${videoProps.title.maxLength}`));
+  assert.ok(rules.includes(`data.description.size() <= ${videoProps.description.maxLength}`));
+  assert.ok(rules.includes(`data.driveFileId.size() <= ${videoProps.driveFileId.maxLength}`));
+  assert.ok(rules.includes('https://drive\\\\.google\\\\.com/file/d/[a-zA-Z0-9_\\\\-]+/preview'));
+  assert.match(
+    rules,
+    /match \/siteVideos\/\{videoId\}[\s\S]*allow list: if resource\.data\.published == true \|\| isAdmin\(\);/,
+  );
+  assert.match(
+    rules,
+    /match \/siteVideos\/\{videoId\}[\s\S]*allow create: if isVerifiedUser\(\)\s*&& isValidId\(videoId\)\s*&& isValidSiteVideo\(incoming\(\)\)/,
+  );
+  assert.match(
+    rules,
+    /match \/siteVideos\/\{videoId\}[\s\S]*incoming\(\)\.driveFileId == existing\(\)\.driveFileId/,
+  );
+});

@@ -241,6 +241,7 @@ async function handleStorefrontSnapshot(
         siteImages: {},
         publishedMaterials: [],
         publishedUpdates: [],
+        publishedVideos: [],
         fetchedAt: Date.now(),
       }),
       {

@@ -453,5 +453,95 @@ service cloud.firestore {
         && isAdmin();
       allow delete: if isVerifiedUser() && isValidSlotId(slotId) && isAdmin();
     }
+
+    function isValidSiteVideo(data) {
+      return data.keys().hasAll([
+          'title',
+          'description',
+          'category',
+          'driveFileId',
+          'embedUrl',
+          'driveViewUrl',
+          'mimeType',
+          'fileSizeBytes',
+          'published',
+          'createdAt',
+          'updatedAt'
+        ])
+        && data.keys().hasOnly([
+          'title',
+          'description',
+          'category',
+          'driveFileId',
+          'embedUrl',
+          'driveViewUrl',
+          'mimeType',
+          'fileSizeBytes',
+          'published',
+          'createdAt',
+          'updatedAt'
+        ])
+        && data.title is string
+        && data.title.size() >= 2
+        && data.title.size() <= 140
+        && data.description is string
+        && data.description.size() <= 600
+        && data.category is string
+        && data.category in [
+          'Operations & Yard',
+          'Processing & Sorting',
+          'Materials Showcase',
+          'Dispatch & Loading'
+        ]
+        && data.driveFileId is string
+        && data.driveFileId.size() >= 10
+        && data.driveFileId.size() <= 120
+        && data.driveFileId.matches('^[a-zA-Z0-9_\\-]+$')
+        && data.embedUrl is string
+        && data.embedUrl.size() >= 38
+        && data.embedUrl.size() <= 200
+        && data.embedUrl.matches('^https://drive\\.google\\.com/file/d/[a-zA-Z0-9_\\-]+/preview$')
+        && data.driveViewUrl is string
+        && data.driveViewUrl.size() >= 35
+        && data.driveViewUrl.size() <= 200
+        && data.driveViewUrl.matches('^https://drive\\.google\\.com/file/d/[a-zA-Z0-9_\\-]+/view$')
+        && data.mimeType is string
+        && data.mimeType.size() >= 5
+        && data.mimeType.size() <= 100
+        && data.mimeType.matches('^video/[a-zA-Z0-9.+_\\-]+$')
+        && data.fileSizeBytes is int
+        && data.fileSizeBytes >= 0
+        && data.fileSizeBytes <= 2147483648
+        && data.published is bool
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    // Public non-PII Google Drive video showcase entries (admin-managed)
+    match /siteVideos/{videoId} {
+      allow get: if isValidId(videoId) && (existing().published == true || isAdmin());
+      allow list: if resource.data.published == true || isAdmin();
+      allow create: if isVerifiedUser()
+        && isValidId(videoId)
+        && isValidSiteVideo(incoming())
+        && incoming().createdAt == request.time
+        && incoming().updatedAt == request.time
+        && isAdmin();
+      allow update: if isVerifiedUser()
+        && isValidId(videoId)
+        && isValidSiteVideo(incoming())
+        && incoming().createdAt == existing().createdAt
+        && incoming().driveFileId == existing().driveFileId
+        && incoming().updatedAt == request.time
+        && incoming().diff(existing()).affectedKeys().hasOnly([
+          'title',
+          'description',
+          'category',
+          'published',
+          'updatedAt'
+        ])
+        && isAdmin();
+      allow delete: if isVerifiedUser() && isValidId(videoId) && isAdmin();
+    }
   }
 }

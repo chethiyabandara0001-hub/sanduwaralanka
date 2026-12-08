@@ -2,6 +2,7 @@ import firebaseAppletConfig from '../../firebase-applet-config.json';
 import type {
   MaterialAvailabilityRecord,
   SiteSectionImageRecord,
+  SiteVideoRecord,
   SupplyUpdateRecord,
 } from '../types';
 
@@ -9,6 +10,7 @@ export interface PublicStorefrontSnapshot {
   siteImages: Record<string, SiteSectionImageRecord>;
   publishedMaterials: MaterialAvailabilityRecord[];
   publishedUpdates: SupplyUpdateRecord[];
+  publishedVideos: SiteVideoRecord[];
   fetchedAt: number;
 }
 
@@ -32,7 +34,7 @@ let cachedSnapshot: PublicStorefrontSnapshot | null = null;
 let cachedAtMs = 0;
 let inFlightFetch: Promise<PublicStorefrontSnapshot> | null = null;
 
-const CACHE_TTL_MS = 30_000; // 30 seconds fresh, instant invalidation on admin update
+const CACHE_TTL_MS = 300_000; // 5 minutes fresh, instant invalidation on admin update
 
 function parseFieldValue(val: FirestoreFieldValue | undefined): unknown {
   if (!val) return undefined;
@@ -68,7 +70,7 @@ function parseDocument<T extends { id: string }>(doc: FirestoreRestDocument): T 
 }
 
 async function fetchCollectionViaRest<T extends { id: string }>(
-  collectionName: 'siteImages' | 'materialAvailability' | 'supplyUpdates',
+  collectionName: 'siteImages' | 'materialAvailability' | 'supplyUpdates' | 'siteVideos',
   env?: Record<string, string | undefined>,
 ): Promise<T[]> {
   const projectId =
@@ -91,7 +93,11 @@ async function fetchCollectionViaRest<T extends { id: string }>(
     limit: 200,
   };
 
-  if (collectionName === 'materialAvailability' || collectionName === 'supplyUpdates') {
+  if (
+    collectionName === 'materialAvailability' ||
+    collectionName === 'supplyUpdates' ||
+    collectionName === 'siteVideos'
+  ) {
     structuredQuery.where = {
       fieldFilter: {
         field: { fieldPath: 'published' },
@@ -123,10 +129,11 @@ async function fetchCollectionViaRest<T extends { id: string }>(
 async function loadFreshPublicStorefrontSnapshot(
   env?: Record<string, string | undefined>,
 ): Promise<PublicStorefrontSnapshot> {
-  const [siteImageDocs, materialDocs, updateDocs] = await Promise.all([
+  const [siteImageDocs, materialDocs, updateDocs, videoDocs] = await Promise.all([
     fetchCollectionViaRest<SiteSectionImageRecord>('siteImages', env),
     fetchCollectionViaRest<MaterialAvailabilityRecord>('materialAvailability', env),
     fetchCollectionViaRest<SupplyUpdateRecord>('supplyUpdates', env),
+    fetchCollectionViaRest<SiteVideoRecord>('siteVideos', env),
   ]);
 
   const siteImages: Record<string, SiteSectionImageRecord> = {};
@@ -159,10 +166,15 @@ async function loadFreshPublicStorefrontSnapshot(
       return img.startsWith('data:') ? { ...u, image: '' } : u;
     });
 
+  const publishedVideos = videoDocs
+    .filter((v) => v.published === true && typeof v.embedUrl === 'string' && v.embedUrl.startsWith('https://drive.google.com/'))
+    .sort((a, b) => String(b.createdAt || '').localeCompare(String(a.createdAt || '')));
+
   return {
     siteImages,
     publishedMaterials,
     publishedUpdates,
+    publishedVideos,
     fetchedAt: Date.now(),
   };
 }
@@ -184,7 +196,8 @@ export async function getCachedPublicStorefrontSnapshot(
       const hasData =
         Object.keys(snapshot.siteImages).length > 0 ||
         snapshot.publishedMaterials.length > 0 ||
-        snapshot.publishedUpdates.length > 0;
+        snapshot.publishedUpdates.length > 0 ||
+        snapshot.publishedVideos.length > 0;
       if (hasData) {
         cachedSnapshot = snapshot;
         cachedAtMs = Date.now();

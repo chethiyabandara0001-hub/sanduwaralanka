@@ -7,6 +7,8 @@ import type {
   MaterialFilterCategory,
   MaterialStockStatus,
   SiteSectionImageRecord,
+  SiteVideoCategory,
+  SiteVideoRecord,
   SupplyUpdateRecord,
 } from '../types';
 
@@ -18,6 +20,8 @@ export type {
   MaterialAvailabilityRecord,
   MaterialStockStatus,
   SiteSectionImageRecord,
+  SiteVideoCategory,
+  SiteVideoRecord,
   SupplyUpdateRecord,
 };
 
@@ -467,4 +471,43 @@ export function buildInquiriesCsv(inquiries: AdminInquiryRecord[]): string {
     headers.map(escapeCsvCell).join(','),
     ...rows.map((row) => row.map((cell) => escapeCsvCell(String(cell ?? ''))).join(',')),
   ].join('\n');
+}
+
+export const SITE_VIDEO_CATEGORY_OPTIONS: SiteVideoCategory[] = [
+  'Operations & Yard',
+  'Processing & Sorting',
+  'Materials Showcase',
+  'Dispatch & Loading',
+];
+
+export function validateSiteVideoDraft(draft: {
+  title: string;
+  description?: string;
+  category: SiteVideoCategory;
+  driveFileId: string;
+}): string | null {
+  const titleLen = (draft.title || '').trim().length;
+  if (titleLen < 2 || titleLen > 140) {
+    return 'Video title must be between 2 and 140 characters.';
+  }
+  if ((draft.description || '').trim().length > 600) {
+    return 'Video description must be 600 characters or fewer.';
+  }
+  if (!SITE_VIDEO_CATEGORY_OPTIONS.includes(draft.category)) {
+    return 'Please choose a valid video category.';
+  }
+  if (!/^[a-zA-Z0-9_-]{10,120}$/.test((draft.driveFileId || '').trim())) {
+    return 'Please upload a video file or enter a valid Google Drive share link / file ID.';
+  }
+  return null;
+}
+
+export function formatVideoSizeLabel(bytes: number): string {
+  if (!Number.isFinite(bytes) || bytes <= 0) {
+    return 'Google Drive Video';
+  }
+  if (bytes < 1024 * 1024) {
+    return `${Math.max(1, Math.round(bytes / 1024))} KB`;
+  }
+  return `${(bytes / (1024 * 1024)).toFixed(1)} MB`;
 }

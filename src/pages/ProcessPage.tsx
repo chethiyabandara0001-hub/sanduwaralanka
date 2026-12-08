@@ -5,6 +5,7 @@ import { useGsapPage } from '../hooks/useGsapPage';
 import { useSeo } from '../hooks/useSeo';
 import { OrganicPhoto } from '../components/OrganicPhoto';
 import { ContactCtaBanner } from '../components/ContactCtaBanner';
+import { SiteVideosSection } from '../components/SiteVideosSection';
 
 export const ProcessPage: React.FC = () => {
   useSeo({
@@ -117,6 +118,8 @@ export const ProcessPage: React.FC = () => {
           })}
         </div>
       </section>
+
+      <SiteVideosSection compact />
 
       <ContactCtaBanner />
     </div>

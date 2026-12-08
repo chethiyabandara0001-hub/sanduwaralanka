@@ -148,6 +148,7 @@ function createLocalApiMiddleware() {
         siteImages: {},
         publishedMaterials: [],
         publishedUpdates: [],
+        publishedVideos: [],
         fetchedAt: Date.now(),
       });
     }

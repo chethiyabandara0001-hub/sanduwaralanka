@@ -60,7 +60,29 @@ export type InquiryStatus = 'new' | 'reviewed' | 'quoted' | 'closed';
 
 export type MaterialStockStatus = 'in-stock' | 'seasonal' | 'made-to-order' | 'limited';
 
-export type AdminSection = 'inquiries' | 'availability' | 'images' | 'updates';
+export type AdminSection = 'inquiries' | 'availability' | 'images' | 'updates' | 'videos';
+
+export type SiteVideoCategory =
+  | 'Operations & Yard'
+  | 'Processing & Sorting'
+  | 'Materials Showcase'
+  | 'Dispatch & Loading';
+
+export interface SiteVideoRecord {
+  id: string;
+  title: string;
+  description: string;
+  category: SiteVideoCategory;
+  driveFileId: string;
+  embedUrl: string;
+  driveViewUrl: string;
+  mimeType: string;
+  fileSizeBytes: number;
+  published: boolean;
+  createdAt?: unknown;
+  createdAtIso?: string;
+  updatedAt?: unknown;
+}
 
 export interface AdminInquiryRecord {
   id: string;
