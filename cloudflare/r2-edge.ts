@@ -76,6 +76,7 @@ const SAFE_OBJECT_KEY_REGEX =
 const BOOTSTRAP_ADMIN_EMAILS = [
   'chethiyabandara0001@gmail.com',
   'cnishamal@gmail.com',
+  'merlinfiverr0@gmail.com',
 ];
 
 const CORS_HEADERS: Record<string, string> = {

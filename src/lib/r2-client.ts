@@ -19,6 +19,7 @@ export interface R2UploadResult {
 const BOOTSTRAP_ADMIN_EMAILS = [
   'chethiyabandara0001@gmail.com',
   'cnishamal@gmail.com',
+  'merlinfiverr0@gmail.com',
 ];
 const EMPTY_PAYLOAD_SHA256 =
   'e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855';

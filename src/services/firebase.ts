@@ -89,6 +89,7 @@ interface FirestoreErrorInfo {
 export const BOOTSTRAP_ADMIN_EMAILS = [
   'chethiyabandara0001@gmail.com',
   'cnishamal@gmail.com',
+  'merlinfiverr0@gmail.com',
 ];
 export const BOOTSTRAP_ADMIN_EMAIL = BOOTSTRAP_ADMIN_EMAILS[0];
 
