@@ -30,11 +30,16 @@ export interface CloudflarePagesEnv {
   R2_SECRET_ACCESS_KEY?: string;
   R2_BUCKET_NAME?: string;
   R2_PUBLIC_BASE_URL?: string;
+  R2_PUBLIC_URL?: string;
+  R2_IMAGE_BASE_URL?: string;
+  R2_CDN_URL?: string;
+  R2_DEV_URL?: string;
   CLOUDFLARE_R2_ACCOUNT_ID?: string;
   CLOUDFLARE_R2_ACCESS_KEY_ID?: string;
   CLOUDFLARE_R2_SECRET_ACCESS_KEY?: string;
   CLOUDFLARE_R2_BUCKET_NAME?: string;
   CLOUDFLARE_R2_PUBLIC_BASE_URL?: string;
+  CLOUDFLARE_R2_PUBLIC_URL?: string;
 }
 
 export interface CloudflarePagesContext {
@@ -107,12 +112,27 @@ export function normalizePublicBaseUrl(raw?: string): string {
   if (!trimmed) {
     return '';
   }
+  const withScheme = /^https?:\/\//i.test(trimmed)
+    ? trimmed.replace(/^http:\/\//i, 'https://')
+    : `https://${trimmed}`;
   try {
-    const parsed = new URL(trimmed);
+    const parsed = new URL(withScheme);
     return parsed.protocol === 'https:' ? parsed.toString().replace(/\/+$/, '') : '';
   } catch {
     return '';
   }
+}
+
+export function resolveEdgePublicBaseUrl(env: CloudflarePagesEnv): string {
+  return normalizePublicBaseUrl(
+    env.R2_PUBLIC_BASE_URL ??
+      env.CLOUDFLARE_R2_PUBLIC_BASE_URL ??
+      env.R2_PUBLIC_URL ??
+      env.CLOUDFLARE_R2_PUBLIC_URL ??
+      env.R2_IMAGE_BASE_URL ??
+      env.R2_CDN_URL ??
+      env.R2_DEV_URL,
+  );
 }
 
 export function readEdgeS3Config(env: CloudflarePagesEnv): R2S3Config | null {
@@ -152,9 +172,7 @@ export function readEdgeS3Config(env: CloudflarePagesEnv): R2S3Config | null {
     accessKeyId,
     secretAccessKey,
     bucketName,
-    publicBaseUrl: normalizePublicBaseUrl(
-      env.R2_PUBLIC_BASE_URL ?? env.CLOUDFLARE_R2_PUBLIC_BASE_URL,
-    ),
+    publicBaseUrl: resolveEdgePublicBaseUrl(env),
   };
 }
 
@@ -163,19 +181,19 @@ export function getEdgeR2Status(env: CloudflarePagesEnv): {
   bucketName: string;
   publicDeliveryMode: 'custom-domain' | 'app-proxy';
   publicBaseUrlConfigured: boolean;
+  publicBaseUrl: string;
 } {
   const hasBinding = Boolean(
     env.R2_BUCKET && typeof env.R2_BUCKET.put === 'function',
   );
   const s3Config = readEdgeS3Config(env);
-  const publicBaseUrl = normalizePublicBaseUrl(
-    env.R2_PUBLIC_BASE_URL ?? env.CLOUDFLARE_R2_PUBLIC_BASE_URL,
-  );
+  const publicBaseUrl = resolveEdgePublicBaseUrl(env);
   return {
     configured: hasBinding || Boolean(s3Config),
     bucketName: s3Config?.bucketName || (hasBinding ? 'R2_BUCKET' : ''),
     publicDeliveryMode: publicBaseUrl ? 'custom-domain' : 'app-proxy',
     publicBaseUrlConfigured: Boolean(publicBaseUrl),
+    publicBaseUrl,
   };
 }
 
@@ -255,9 +273,7 @@ export function resolvePublicUrlForKey(
   key: string,
   env: CloudflarePagesEnv,
 ): string {
-  const publicBase = normalizePublicBaseUrl(
-    env.R2_PUBLIC_BASE_URL ?? env.CLOUDFLARE_R2_PUBLIC_BASE_URL,
-  );
+  const publicBase = resolveEdgePublicBaseUrl(env);
   return publicBase ? `${publicBase}/${key}` : `/api/r2/images/${key}`;
 }
 

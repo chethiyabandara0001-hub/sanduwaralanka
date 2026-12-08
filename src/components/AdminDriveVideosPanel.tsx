@@ -381,8 +381,47 @@ export const AdminDriveVideosPanel: React.FC<AdminDriveVideosPanelProps> = ({
 
           <form onSubmit={handleUploadSubmit} className="mt-5 space-y-4">
             {errorMsg && (
-              <div className="rounded-xl bg-[#9E3B24]/10 border border-[#9E3B24]/25 px-3.5 py-2.5 text-xs text-[#9E3B24] font-medium">
-                {errorMsg}
+              <div className="rounded-xl bg-[#9E3B24]/10 border border-[#9E3B24]/25 px-3.5 py-3 text-xs text-[#9E3B24] space-y-2.5">
+                <p className="font-medium leading-relaxed">{errorMsg}</p>
+                {(errorMsg.includes('403') ||
+                  errorMsg.includes('Testing mode') ||
+                  errorMsg.includes('access_denied') ||
+                  errorMsg.includes('verification')) && (
+                  <div className="rounded-lg bg-white/90 border border-[#9E3B24]/20 p-3 text-[11px] text-[#1C2A21] space-y-2">
+                    <p className="font-semibold text-[#10281E]">
+                      How to enable direct Drive uploads for team admins (e.g. cnishamal@gmail.com):
+                    </p>
+                    <ol className="list-decimal pl-4 space-y-1 text-[#485E50]">
+                      <li>
+                        Open{' '}
+                        <a
+                          href="https://console.cloud.google.com/auth/audience?project=gen-lang-client-0009633518"
+                          target="_blank"
+                          rel="noopener noreferrer"
+                          className="font-semibold text-[#10281E] underline"
+                        >
+                          Google Cloud OAuth Audience Settings
+                        </a>{' '}
+                        logged in as the project owner (<span className="font-mono">chethiyabandara0001@gmail.com</span>).
+                      </li>
+                      <li>
+                        Under <strong>Test users</strong>, click <strong>Add users</strong> and add{' '}
+                        <span className="font-mono font-semibold text-[#10281E]">cnishamal@gmail.com</span>.
+                      </li>
+                    </ol>
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setModeTab('link');
+                        setErrorMsg('');
+                      }}
+                      className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-[#10281E] text-[#F9F6F0] text-[11px] font-semibold"
+                    >
+                      <MatIcon className="!w-3.5 !h-3.5 !text-[14px]">link</MatIcon>
+                      <span>Use &ldquo;Paste Drive Link&rdquo; Right Now</span>
+                    </button>
+                  </div>
+                )}
               </div>
             )}
             {successMsg && (

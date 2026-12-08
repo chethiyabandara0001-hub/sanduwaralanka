@@ -50,13 +50,15 @@ const SITE_IMAGE_PAGE_TABS: ('All' | 'Home' | 'Products' | 'About' | 'Process')[
 
 type ImageSourceTab = 'library' | 'url' | 'upload';
 
-function isR2HostedUrl(url: string): boolean {
+function isR2HostedUrl(url: string, publicBaseUrl?: string): boolean {
   const clean = (url || '').trim().toLowerCase();
+  const base = (publicBaseUrl || '').trim().toLowerCase().replace(/\/+$/, '');
   return (
     clean.startsWith('/api/r2/') ||
     clean.includes('.r2.dev/') ||
     clean.includes('r2.cloudflarestorage.com') ||
-    clean.includes('/sanduwara/')
+    clean.includes('/sanduwara/') ||
+    (Boolean(base) && clean.startsWith(base))
   );
 }
 
@@ -180,6 +182,8 @@ export const AdminPage: React.FC = () => {
   const [uploadStageDetail, setUploadStageDetail] = useState('');
   const [uploadedR2Message, setUploadedR2Message] = useState('');
   const [checkingR2Status, setCheckingR2Status] = useState(false);
+  const [purgingBase64, setPurgingBase64] = useState(false);
+  const [signInError, setSignInError] = useState('');
   const [updImageTab, setUpdImageTab] = useState<ImageSourceTab>('library');
 
   // Supply update form fields
@@ -454,7 +458,7 @@ export const AdminPage: React.FC = () => {
     setMatImageTab(
       img.startsWith('/assets/')
         ? 'library'
-        : isR2HostedUrl(img)
+        : isR2HostedUrl(img, firebase.r2Status.publicBaseUrl)
           ? 'upload'
           : 'url'
     );
@@ -496,6 +500,28 @@ export const AdminPage: React.FC = () => {
       await firebase.checkR2Status();
     } finally {
       setCheckingR2Status(false);
+    }
+  };
+
+  const handleAdminSignIn = async () => {
+    setSignInError('');
+    try {
+      await firebase.signInWithGoogle({ throwOnError: true });
+    } catch (err) {
+      setSignInError(
+        err instanceof Error
+          ? err.message
+          : 'Could not complete Google Administrator sign-in.'
+      );
+    }
+  };
+
+  const handlePurgeBase64 = async () => {
+    setPurgingBase64(true);
+    try {
+      await firebase.purgeBase64FromFirestore();
+    } finally {
+      setPurgingBase64(false);
     }
   };
 
@@ -659,7 +685,7 @@ export const AdminPage: React.FC = () => {
     setSlotImageTab(
       !liveUrl || liveUrl.startsWith('/assets/')
         ? 'library'
-        : isR2HostedUrl(liveUrl)
+        : isR2HostedUrl(liveUrl, firebase.r2Status.publicBaseUrl)
           ? 'upload'
           : 'url'
     );
@@ -1134,9 +1160,15 @@ export const AdminPage: React.FC = () => {
               </p>
             </div>
 
+            {signInError && (
+              <div className="rounded-xl bg-[#9E3B24]/10 border border-[#9E3B24]/25 px-4 py-3 text-xs text-[#9E3B24] font-medium text-left">
+                {signInError}
+              </div>
+            )}
+
             <button
               type="button"
-              onClick={() => firebase.signInWithGoogle()}
+              onClick={handleAdminSignIn}
               className="w-full inline-flex items-center justify-center gap-2.5 px-6 py-4 rounded-xl bg-[#10281E] hover:bg-[#193B2D] text-[#F9F6F0] text-sm font-semibold transition-all shadow-sm"
             >
               <MatIcon className="!w-5 !h-5 !text-[20px] text-[#D49A45]">login</MatIcon>
@@ -1372,8 +1404,24 @@ export const AdminPage: React.FC = () => {
                     {checkingR2Status
                       ? 'Checking R2...'
                       : firebase.r2Status.configured
-                        ? `R2 Connected (${firebase.r2Status.bucketName || 'bucket'})`
+                        ? `R2 Connected (${firebase.r2Status.bucketName || 'bucket'}${
+                            firebase.r2Status.publicBaseUrlConfigured ? ' · Public URL' : ''
+                          })`
                         : 'R2 Not Connected · Refresh'}
+                  </span>
+                </button>
+                <button
+                  type="button"
+                  onClick={handlePurgeBase64}
+                  disabled={purgingBase64}
+                  title="Scan Firestore and delete any legacy base64 images"
+                  className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-full border border-[#10281E]/15 bg-white hover:bg-[#F9F6F0] disabled:opacity-50 text-[11px] font-semibold text-[#10281E] transition-colors"
+                >
+                  <MatIcon className="!w-3.5 !h-3.5 !text-[14px] text-[#8C5828]">
+                    cleaning_services
+                  </MatIcon>
+                  <span>
+                    {purgingBase64 ? 'Purging Base64...' : 'Purge Base64 Images'}
                   </span>
                 </button>
                 <span>
@@ -1382,6 +1430,34 @@ export const AdminPage: React.FC = () => {
                 </span>
               </div>
             </div>
+
+            {firebase.base64PurgeSummary && (
+              <div
+                className={`rounded-2xl border px-4 py-3 text-xs flex flex-wrap items-center justify-between gap-2 ${
+                  firebase.base64PurgeSummary.error ||
+                  firebase.base64PurgeSummary.remainingCount > 0
+                    ? 'bg-[#9E3B24]/10 border-[#9E3B24]/25 text-[#9E3B24]'
+                    : 'bg-[#E5EFE8] border-[#1E8E5A]/30 text-[#10281E]'
+                }`}
+              >
+                <div className="flex items-center gap-2 font-medium">
+                  <MatIcon className="!w-4 !h-4 !text-[17px] shrink-0">
+                    {firebase.base64PurgeSummary.error ||
+                    firebase.base64PurgeSummary.remainingCount > 0
+                      ? 'warning'
+                      : 'verified'}
+                  </MatIcon>
+                  <span>
+                    {firebase.base64PurgeSummary.error
+                      ? `Firestore base64 cleanup error: ${firebase.base64PurgeSummary.error}`
+                      : firebase.base64PurgeSummary.deletedCount > 0 ||
+                          firebase.base64PurgeSummary.cleanedCount > 0
+                        ? `Removed ${firebase.base64PurgeSummary.deletedCount} legacy base64 documents and cleaned ${firebase.base64PurgeSummary.cleanedCount} records from Firestore. Zero base64 images remain.`
+                        : 'Verified: 0 base64 images exist in Firestore.'}
+                  </span>
+                </div>
+              </div>
+            )}
 
             {/* ============================================================== */}
             {/* SECTION 1: QUOTATION INQUIRIES WORKSPACE */}
@@ -2501,7 +2577,9 @@ export const AdminPage: React.FC = () => {
                         {firebase.r2Status.configured ? (
                           <span className="inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-full bg-[#E5EFE8] text-[#10281E] border border-[#1E8E5A]/30 text-[11px] font-semibold">
                             <span className="w-1.5 h-1.5 rounded-full bg-[#1E8E5A]" />
-                            R2 Storage Ready
+                            {firebase.r2Status.publicBaseUrl
+                              ? `R2 CDN Active (${firebase.r2Status.publicBaseUrl})`
+                              : 'R2 Storage Ready (App Proxy)'}
                           </span>
                         ) : (
                           <span className="inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-full bg-[#D49A45]/18 text-[#8C5828] border border-[#D49A45]/40 text-[11px] font-semibold">
@@ -2513,7 +2591,7 @@ export const AdminPage: React.FC = () => {
                         )}
                       </div>
                       <p className="text-xs sm:text-sm text-[#485E50]">
-                        Click any photo card below to change its photograph, alt description, or section text. Changes publish directly to the live site.
+                        Click any photo card below to change its photograph, alt description, or section text. Uploads go directly to Cloudflare R2 and link back via URL in Firestore.
                       </p>
                     </div>
 

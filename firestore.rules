@@ -377,6 +377,8 @@ service cloud.firestore {
           'category',
           'summary',
           'availabilityNote',
+          'image',
+          'imageAlt',
           'published',
           'updatedAt'
         ])

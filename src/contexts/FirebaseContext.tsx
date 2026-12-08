@@ -43,6 +43,8 @@ import {
   deleteSupplyUpdateRecord,
   saveSiteSectionImageRecord,
   resetSiteSectionImageRecord,
+  cleanupLegacyBase64ImagesInFirestore,
+  type Base64CleanupReport,
   subscribeAdminSiteVideosStream,
   uploadAndCreateSiteVideoRecord,
   createLinkedSiteVideoRecord,
@@ -86,6 +88,8 @@ export interface FirebaseContextValue {
   videosReady: boolean;
   publicSyncReady: boolean;
   r2Status: R2StorageStatus;
+  base64PurgeSummary: Base64CleanupReport | null;
+  purgeBase64FromFirestore: () => Promise<Base64CleanupReport>;
   liveCatalogMaterials: MaterialItem[];
   liveSiteImages: {
     heroHusks: string;
@@ -98,7 +102,7 @@ export interface FirebaseContextValue {
   getSectionSlotAlt: (slotId: string, fallbackAlt: string) => string;
   getSectionSlotText: (slotId: string, fallbackText?: string) => string;
   getSectionSlotParts: (slotId: string, fallbackParts: string[]) => string[];
-  signInWithGoogle: () => Promise<User | null>;
+  signInWithGoogle: (options?: { throwOnError?: boolean }) => Promise<User | null>;
   connectGoogleDrive: () => Promise<boolean>;
   signOutUser: () => Promise<void>;
   submitQuotationInquiry: (
@@ -322,8 +326,12 @@ export const FirebaseProvider: React.FC<{ children: React.ReactNode }> = ({
     configured: false,
     bucketName: '',
     publicDeliveryMode: 'app-proxy',
+    publicBaseUrlConfigured: false,
+    publicBaseUrl: '',
     checked: false,
   });
+  const [base64PurgeSummary, setBase64PurgeSummary] =
+    useState<Base64CleanupReport | null>(null);
 
   const publicSyncReady = siteImagesReady && materialsReady;
 
@@ -445,6 +453,20 @@ export const FirebaseProvider: React.FC<{ children: React.ReactNode }> = ({
       setDriveConnected(hasDriveAccessToken());
       const adminOk = await verifyAdminAccess(currentUser);
       setIsAdmin(adminOk);
+      if (adminOk) {
+        cleanupLegacyBase64ImagesInFirestore(false)
+          .then((report) => {
+            if (
+              report.deletedCount > 0 ||
+              report.cleanedCount > 0 ||
+              report.remainingCount > 0 ||
+              report.error
+            ) {
+              setBase64PurgeSummary(report);
+            }
+          })
+          .catch(() => {});
+      }
     });
 
     // 3. Public materials subscription
@@ -460,10 +482,11 @@ export const FirebaseProvider: React.FC<{ children: React.ReactNode }> = ({
           const data = docSnap.data() as Omit<MaterialAvailabilityRecord, 'id'> & {
             imageUrl?: string;
           };
+          const rawImg = (data.image || data.imageUrl || '').trim();
           return {
             id: docSnap.id,
             ...data,
-            image: data.image || data.imageUrl || '',
+            image: rawImg.toLowerCase().startsWith('data:') ? '' : rawImg,
           };
         });
         items.sort((a, b) => a.name.localeCompare(b.name));
@@ -490,10 +513,15 @@ export const FirebaseProvider: React.FC<{ children: React.ReactNode }> = ({
     const unsubUpdates = onSnapshot(
       updatesQuery,
       (snapshot) => {
-        const items: SupplyUpdateRecord[] = snapshot.docs.map((docSnap) => ({
-          id: docSnap.id,
-          ...(docSnap.data() as Omit<SupplyUpdateRecord, 'id'>),
-        }));
+        const items: SupplyUpdateRecord[] = snapshot.docs.map((docSnap) => {
+          const data = docSnap.data() as Omit<SupplyUpdateRecord, 'id'>;
+          const rawImg = (data.image || '').trim();
+          return {
+            id: docSnap.id,
+            ...data,
+            image: rawImg.toLowerCase().startsWith('data:') ? '' : rawImg,
+          };
+        });
         setPublishedUpdates(items);
       },
       (error) => {
@@ -515,10 +543,13 @@ export const FirebaseProvider: React.FC<{ children: React.ReactNode }> = ({
         for (const docSnap of snapshot.docs) {
           const data = docSnap.data() as Omit<SiteSectionImageRecord, 'id'>;
           const slotKey = data.slotId || docSnap.id;
-          if (slotKey && (data.imageUrl || data.contentText)) {
+          const cleanUrl = (data.imageUrl || '').trim();
+          const isBase64 = cleanUrl.toLowerCase().startsWith('data:');
+          if (slotKey && !isBase64 && (cleanUrl || data.contentText)) {
             map[slotKey] = {
               id: docSnap.id,
               ...data,
+              imageUrl: cleanUrl,
               slotId: slotKey,
             };
           }
@@ -742,7 +773,7 @@ export const FirebaseProvider: React.FC<{ children: React.ReactNode }> = ({
     return merged;
   }, [publishedMaterials]);
 
-  const signInWithGoogle = useCallback(async () => {
+  const signInWithGoogle = useCallback(async (options?: { throwOnError?: boolean }) => {
     try {
       const signedInUser = await signInWithGooglePopup();
       setDriveConnected(hasDriveAccessToken());
@@ -751,8 +782,17 @@ export const FirebaseProvider: React.FC<{ children: React.ReactNode }> = ({
       return signedInUser;
     } catch (error) {
       console.error('Google Sign-In failed:', error);
+      if (options?.throwOnError) {
+        throw error;
+      }
       return null;
     }
+  }, []);
+
+  const purgeBase64FromFirestore = useCallback(async () => {
+    const report = await cleanupLegacyBase64ImagesInFirestore(true);
+    setBase64PurgeSummary(report);
+    return report;
   }, []);
 
   const connectGoogleDrive = useCallback(async () => {
@@ -865,6 +905,8 @@ export const FirebaseProvider: React.FC<{ children: React.ReactNode }> = ({
       videosReady,
       publicSyncReady,
       r2Status,
+      base64PurgeSummary,
+      purgeBase64FromFirestore,
       liveCatalogMaterials,
       liveSiteImages,
       getSectionSlotImage,
@@ -914,6 +956,8 @@ export const FirebaseProvider: React.FC<{ children: React.ReactNode }> = ({
       videosReady,
       publicSyncReady,
       r2Status,
+      base64PurgeSummary,
+      purgeBase64FromFirestore,
       liveCatalogMaterials,
       liveSiteImages,
       getSectionSlotImage,

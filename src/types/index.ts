@@ -186,6 +186,8 @@ export interface R2StorageStatus {
   configured: boolean;
   bucketName: string;
   publicDeliveryMode: 'custom-domain' | 'app-proxy';
+  publicBaseUrlConfigured?: boolean;
+  publicBaseUrl?: string;
   checked?: boolean;
   statusReason?: 'connected' | 'missing-env' | 'static-host' | 'network-error';
 }

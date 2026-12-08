@@ -12,6 +12,7 @@ export interface PublicStorefrontSnapshot {
   publishedUpdates: SupplyUpdateRecord[];
   publishedVideos: SiteVideoRecord[];
   fetchedAt: number;
+  quotaExceeded?: boolean;
 }
 
 interface FirestoreFieldValue {
@@ -31,10 +32,13 @@ interface FirestoreRestDocument {
 }
 
 let cachedSnapshot: PublicStorefrontSnapshot | null = null;
+let lastKnownGoodSnapshot: PublicStorefrontSnapshot | null = null;
 let cachedAtMs = 0;
+let quotaCooldownUntilMs = 0;
 let inFlightFetch: Promise<PublicStorefrontSnapshot> | null = null;
 
-const CACHE_TTL_MS = 300_000; // 5 minutes fresh, instant invalidation on admin update
+const CACHE_TTL_MS = 900_000; // 15 minutes fresh, instant invalidation on admin update
+const QUOTA_COOLDOWN_MS = 300_000; // Back off 5 minutes when Firestore REST reports 429 quota exceeded
 
 function parseFieldValue(val: FirestoreFieldValue | undefined): unknown {
   if (!val) return undefined;
@@ -69,10 +73,15 @@ function parseDocument<T extends { id: string }>(doc: FirestoreRestDocument): T 
   return parsed as T;
 }
 
+interface RestCollectionResult<T> {
+  items: T[];
+  quotaExceeded: boolean;
+}
+
 async function fetchCollectionViaRest<T extends { id: string }>(
   collectionName: 'siteImages' | 'materialAvailability' | 'supplyUpdates' | 'siteVideos',
   env?: Record<string, string | undefined>,
-): Promise<T[]> {
+): Promise<RestCollectionResult<T>> {
   const projectId =
     env?.['FIREBASE_PROJECT_ID']?.trim() || firebaseAppletConfig.projectId;
   const databaseId =
@@ -90,7 +99,7 @@ async function fetchCollectionViaRest<T extends { id: string }>(
 
   const structuredQuery: Record<string, unknown> = {
     from: [{ collectionId: collectionName }],
-    limit: 200,
+    limit: 60,
   };
 
   if (
@@ -116,28 +125,52 @@ async function fetchCollectionViaRest<T extends { id: string }>(
     body: JSON.stringify({ structuredQuery }),
   });
 
+  if (res.status === 429) {
+    return { items: [], quotaExceeded: true };
+  }
+
   if (!res.ok) {
-    return [];
+    const errText = await res.text().catch(() => '');
+    const isQuota =
+      errText.includes('RESOURCE_EXHAUSTED') ||
+      errText.toLowerCase().includes('quota');
+    return { items: [], quotaExceeded: isQuota };
   }
 
   const rows = (await res.json()) as { document?: FirestoreRestDocument }[];
-  return rows
-    .filter((row): row is { document: FirestoreRestDocument } => Boolean(row.document))
-    .map((row) => parseDocument<T>(row.document));
+  return {
+    items: rows
+      .filter((row): row is { document: FirestoreRestDocument } => Boolean(row.document))
+      .map((row) => parseDocument<T>(row.document)),
+    quotaExceeded: false,
+  };
 }
 
 async function loadFreshPublicStorefrontSnapshot(
   env?: Record<string, string | undefined>,
 ): Promise<PublicStorefrontSnapshot> {
-  const [siteImageDocs, materialDocs, updateDocs, videoDocs] = await Promise.all([
+  const [siteImagesRes, materialsRes, updatesRes, videosRes] = await Promise.all([
     fetchCollectionViaRest<SiteSectionImageRecord>('siteImages', env),
     fetchCollectionViaRest<MaterialAvailabilityRecord>('materialAvailability', env),
     fetchCollectionViaRest<SupplyUpdateRecord>('supplyUpdates', env),
     fetchCollectionViaRest<SiteVideoRecord>('siteVideos', env),
   ]);
 
+  const quotaExceeded =
+    siteImagesRes.quotaExceeded ||
+    materialsRes.quotaExceeded ||
+    updatesRes.quotaExceeded ||
+    videosRes.quotaExceeded;
+
+  if (quotaExceeded && lastKnownGoodSnapshot) {
+    return {
+      ...lastKnownGoodSnapshot,
+      quotaExceeded: true,
+    };
+  }
+
   const siteImages: Record<string, SiteSectionImageRecord> = {};
-  for (const item of siteImageDocs) {
+  for (const item of siteImagesRes.items) {
     const slotKey = item.slotId || item.id;
     const url = (item.imageUrl || '').trim();
     if (!slotKey || url.startsWith('data:')) {
@@ -148,7 +181,7 @@ async function loadFreshPublicStorefrontSnapshot(
     }
   }
 
-  const publishedMaterials = materialDocs
+  const publishedMaterials = materialsRes.items
     .filter((m) => m.published === true)
     .map((m) => {
       const legacy = m as MaterialAvailabilityRecord & { imageUrl?: string };
@@ -159,14 +192,14 @@ async function loadFreshPublicStorefrontSnapshot(
     })
     .sort((a, b) => (a.name || '').localeCompare(b.name || ''));
 
-  const publishedUpdates = updateDocs
+  const publishedUpdates = updatesRes.items
     .filter((u) => u.published === true)
     .map((u) => {
       const img = (u.image || '').trim();
       return img.startsWith('data:') ? { ...u, image: '' } : u;
     });
 
-  const publishedVideos = videoDocs
+  const publishedVideos = videosRes.items
     .filter((v) => v.published === true && typeof v.embedUrl === 'string' && v.embedUrl.startsWith('https://drive.google.com/'))
     .sort((a, b) => String(b.createdAt || '').localeCompare(String(a.createdAt || '')));
 
@@ -176,6 +209,7 @@ async function loadFreshPublicStorefrontSnapshot(
     publishedUpdates,
     publishedVideos,
     fetchedAt: Date.now(),
+    quotaExceeded,
   };
 }
 
@@ -187,28 +221,51 @@ export async function getCachedPublicStorefrontSnapshot(
     return cachedSnapshot;
   }
 
+  if (now < quotaCooldownUntilMs) {
+    if (lastKnownGoodSnapshot) {
+      return {
+        ...lastKnownGoodSnapshot,
+        quotaExceeded: true,
+      };
+    }
+    return {
+      siteImages: {},
+      publishedMaterials: [],
+      publishedUpdates: [],
+      publishedVideos: [],
+      fetchedAt: now,
+      quotaExceeded: true,
+    };
+  }
+
   if (inFlightFetch) {
     return inFlightFetch;
   }
 
   inFlightFetch = loadFreshPublicStorefrontSnapshot(env)
     .then((snapshot) => {
-      const hasData =
-        Object.keys(snapshot.siteImages).length > 0 ||
-        snapshot.publishedMaterials.length > 0 ||
-        snapshot.publishedUpdates.length > 0 ||
-        snapshot.publishedVideos.length > 0;
-      if (hasData) {
-        cachedSnapshot = snapshot;
-        cachedAtMs = Date.now();
+      if (snapshot.quotaExceeded) {
+        quotaCooldownUntilMs = Date.now() + QUOTA_COOLDOWN_MS;
+      } else {
+        quotaCooldownUntilMs = 0;
+        const hasData =
+          Object.keys(snapshot.siteImages).length > 0 ||
+          snapshot.publishedMaterials.length > 0 ||
+          snapshot.publishedUpdates.length > 0 ||
+          snapshot.publishedVideos.length > 0;
+        if (hasData) {
+          cachedSnapshot = snapshot;
+          lastKnownGoodSnapshot = snapshot;
+          cachedAtMs = Date.now();
+        }
       }
       inFlightFetch = null;
       return snapshot;
     })
     .catch((err) => {
       inFlightFetch = null;
-      if (cachedSnapshot) {
-        return cachedSnapshot;
+      if (lastKnownGoodSnapshot) {
+        return lastKnownGoodSnapshot;
       }
       throw err;
     });
@@ -219,4 +276,5 @@ export async function getCachedPublicStorefrontSnapshot(
 export function invalidatePublicStorefrontCache(): void {
   cachedSnapshot = null;
   cachedAtMs = 0;
+  quotaCooldownUntilMs = 0;
 }

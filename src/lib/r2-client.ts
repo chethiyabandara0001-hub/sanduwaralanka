@@ -49,6 +49,12 @@ export function resolveR2Config(
   const rawPublicBaseUrl = (
     env['R2_PUBLIC_BASE_URL'] ||
     env['CLOUDFLARE_R2_PUBLIC_BASE_URL'] ||
+    env['R2_PUBLIC_URL'] ||
+    env['CLOUDFLARE_R2_PUBLIC_URL'] ||
+    env['R2_IMAGE_BASE_URL'] ||
+    env['R2_CDN_URL'] ||
+    env['R2_DEV_URL'] ||
+    env['VITE_R2_PUBLIC_BASE_URL'] ||
     ''
   )
     .trim()
@@ -84,6 +90,8 @@ export function getR2ConfigStatus(
   configured: boolean;
   bucketName: string;
   publicDeliveryMode: 'custom-domain' | 'app-proxy';
+  publicBaseUrlConfigured: boolean;
+  publicBaseUrl: string;
 } {
   const cfg = resolveR2Config(env);
   if (!cfg) {
@@ -91,12 +99,16 @@ export function getR2ConfigStatus(
       configured: false,
       bucketName: '',
       publicDeliveryMode: 'app-proxy',
+      publicBaseUrlConfigured: false,
+      publicBaseUrl: '',
     };
   }
   return {
     configured: true,
     bucketName: cfg.bucketName,
     publicDeliveryMode: cfg.publicBaseUrl ? 'custom-domain' : 'app-proxy',
+    publicBaseUrlConfigured: Boolean(cfg.publicBaseUrl),
+    publicBaseUrl: cfg.publicBaseUrl,
   };
 }
 

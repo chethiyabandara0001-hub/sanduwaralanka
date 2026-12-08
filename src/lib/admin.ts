@@ -290,15 +290,13 @@ export function prepareImageBlobForR2Upload(
 
 export function isValidImageSource(value: string): boolean {
   const trimmed = value.trim();
-  if (!trimmed || trimmed.length > 950000) {
+  if (!trimmed || trimmed.length > 2048) {
     return false;
   }
   return (
     trimmed.startsWith('/assets/') ||
     trimmed.startsWith('/api/r2/images/') ||
-    trimmed.startsWith('https://') ||
-    trimmed.startsWith('http://') ||
-    trimmed.startsWith('data:image/')
+    trimmed.startsWith('https://')
   );
 }
 

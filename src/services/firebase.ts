@@ -16,6 +16,7 @@ import {
   query,
   where,
   orderBy,
+  limit,
   onSnapshot,
   getDocs,
   serverTimestamp,
@@ -101,11 +102,38 @@ export const db = initializeFirestore(
   firebaseConfig.firestoreDatabaseId
 );
 
+export function isFirestoreQuotaError(error: unknown): boolean {
+  if (!error) return false;
+  const code =
+    typeof error === 'object' && error !== null && 'code' in error
+      ? String((error as { code?: unknown }).code || '').toLowerCase()
+      : '';
+  const msg = (error instanceof Error ? error.message : String(error)).toLowerCase();
+  return (
+    code.includes('resource-exhausted') ||
+    msg.includes('quota limit exceeded') ||
+    msg.includes('quota exceeded') ||
+    msg.includes('free daily')
+  );
+}
+
+export function notifyFirestoreQuotaExceeded(): void {
+  if (typeof window === 'undefined') return;
+  window.dispatchEvent(new CustomEvent('firestore-quota-exceeded'));
+}
+
 export function handleFirestoreError(
   error: unknown,
   operationType: OperationType,
   path: string | null
 ): never {
+  if (isFirestoreQuotaError(error)) {
+    notifyFirestoreQuotaExceeded();
+    const rawMsg = error instanceof Error ? error.message : String(error);
+    console.warn(`Firestore daily quota exceeded on ${operationType} (${path ?? 'unknown'}).`);
+    throw new Error(rawMsg);
+  }
+
   const currentUser = auth.currentUser;
   const errInfo: FirestoreErrorInfo = {
     error: error instanceof Error ? error.message : String(error),
@@ -159,6 +187,8 @@ export async function notifyServerStorefrontCacheInvalidate(): Promise<void> {
     });
   } catch {
     // Non-blocking cache refresh notice
+  } finally {
+    window.dispatchEvent(new CustomEvent('storefront-cache-invalidated'));
   }
 }
 
@@ -181,48 +211,89 @@ export async function verifyAdminAccess(currentUser: User | null): Promise<boole
   }
 }
 
-function createGoogleOAuthProvider(forceConsent = false): GoogleAuthProvider {
+function createBasicGoogleAuthProvider(): GoogleAuthProvider {
+  const provider = new GoogleAuthProvider();
+  provider.setCustomParameters({ prompt: 'select_account' });
+  return provider;
+}
+
+function createGoogleDriveOAuthProvider(): GoogleAuthProvider {
   const provider = new GoogleAuthProvider();
   for (const scope of SCOPES) {
     provider.addScope(scope);
   }
-  if (forceConsent) {
-    const params: Record<string, string> = { prompt: 'consent' };
-    if (auth.currentUser?.email) {
-      params.login_hint = auth.currentUser.email;
-    }
-    provider.setCustomParameters(params);
+  const params: Record<string, string> = { prompt: 'consent' };
+  if (auth.currentUser?.email) {
+    params.login_hint = auth.currentUser.email;
   }
+  provider.setCustomParameters(params);
   return provider;
 }
 
-export async function signInWithGooglePopup(): Promise<User | null> {
-  const provider = createGoogleOAuthProvider(false);
-  const credential = await signInWithPopup(auth, provider);
-  const oauthCred = GoogleAuthProvider.credentialFromResult(credential);
-  if (oauthCred?.accessToken) {
-    setDriveAccessToken(oauthCred.accessToken);
+function formatGoogleAuthError(error: unknown, context: 'signin' | 'drive'): Error {
+  const code =
+    typeof error === 'object' && error !== null && 'code' in error
+      ? String((error as { code?: unknown }).code || '')
+      : '';
+  const msg = error instanceof Error ? error.message : String(error || '');
+  const combined = `${code} ${msg}`.toLowerCase();
+
+  if (combined.includes('popup-closed-by-user')) {
+    return new Error(
+      context === 'drive'
+        ? 'Google Drive authorization window was closed before finishing. Please try again and allow Drive access.'
+        : 'Google sign-in window was closed before completing login.'
+    );
   }
-  return credential.user;
+  if (combined.includes('popup-blocked')) {
+    return new Error(
+      'Your browser blocked the Google sign-in popup. Please allow popups for this site and try again.'
+    );
+  }
+  if (
+    combined.includes('access_denied') ||
+    combined.includes('verification') ||
+    combined.includes('403') ||
+    combined.includes('tester')
+  ) {
+    return new Error(
+      'Google blocked Drive authorization because the OAuth consent screen is in Testing mode (Error 403: access_denied). Ask the project owner to add your Gmail address as a Test User in Google Cloud Console, or use the "Paste Drive Link" tab right away.'
+    );
+  }
+  return error instanceof Error ? error : new Error(msg || 'Google authentication failed.');
+}
+
+export async function signInWithGooglePopup(): Promise<User | null> {
+  try {
+    const provider = createBasicGoogleAuthProvider();
+    const credential = await signInWithPopup(auth, provider);
+    return credential.user;
+  } catch (error) {
+    throw formatGoogleAuthError(error, 'signin');
+  }
 }
 
 export async function connectGoogleDrivePopup(): Promise<{
   user: User;
   connected: boolean;
 }> {
-  const provider = createGoogleOAuthProvider(true);
-  const result = await signInWithPopup(auth, provider);
-  const oauthCred = GoogleAuthProvider.credentialFromResult(result);
-  if (!oauthCred?.accessToken) {
-    throw new Error(
-      'Google did not return a Drive access token. Please allow Google Drive permission in the sign-in window.'
-    );
+  try {
+    const provider = createGoogleDriveOAuthProvider();
+    const result = await signInWithPopup(auth, provider);
+    const oauthCred = GoogleAuthProvider.credentialFromResult(result);
+    if (!oauthCred?.accessToken) {
+      throw new Error(
+        'Google did not return a Drive access token. Please allow Google Drive permission in the sign-in window.'
+      );
+    }
+    setDriveAccessToken(oauthCred.accessToken);
+    return {
+      user: result.user,
+      connected: hasDriveAccessToken(),
+    };
+  } catch (error) {
+    throw formatGoogleAuthError(error, 'drive');
   }
-  setDriveAccessToken(oauthCred.accessToken);
-  return {
-    user: result.user,
-    connected: hasDriveAccessToken(),
-  };
 }
 
 export async function signOutFirebaseUser(): Promise<void> {
@@ -284,11 +355,12 @@ export function subscribeInquiriesStream(
 
   const inquiriesCol = collection(db, 'inquiries');
   const q = isAdminUser
-    ? query(inquiriesCol, orderBy('createdAt', 'desc'))
+    ? query(inquiriesCol, orderBy('createdAt', 'desc'), limit(100))
     : query(
         inquiriesCol,
         where('uid', '==', currentUser.uid),
-        orderBy('createdAt', 'desc')
+        orderBy('createdAt', 'desc'),
+        limit(100)
       );
 
   return onSnapshot(
@@ -308,6 +380,10 @@ export function subscribeInquiriesStream(
       if (onError) {
         onError(error);
       }
+      if (isFirestoreQuotaError(error)) {
+        notifyFirestoreQuotaExceeded();
+        return;
+      }
       try {
         handleFirestoreError(error, OperationType.LIST, 'inquiries');
       } catch {
@@ -325,11 +401,12 @@ export async function fetchInquiriesList(isAdminUser = false): Promise<AdminInqu
 
   const inquiriesCol = collection(db, 'inquiries');
   const q = isAdminUser
-    ? query(inquiriesCol, orderBy('createdAt', 'desc'))
+    ? query(inquiriesCol, orderBy('createdAt', 'desc'), limit(100))
     : query(
         inquiriesCol,
         where('uid', '==', currentUser.uid),
-        orderBy('createdAt', 'desc')
+        orderBy('createdAt', 'desc'),
+        limit(100)
       );
 
   try {
@@ -343,6 +420,10 @@ export async function fetchInquiriesList(isAdminUser = false): Promise<AdminInqu
       };
     });
   } catch (error) {
+    if (isFirestoreQuotaError(error)) {
+      notifyFirestoreQuotaExceeded();
+      return [];
+    }
     handleFirestoreError(error, OperationType.LIST, 'inquiries');
   }
 }
@@ -372,7 +453,7 @@ export async function deleteInquiryRecord(inquiryId: string): Promise<void> {
 export function subscribeAdminMaterialsStream(
   onUpdate: (items: MaterialAvailabilityRecord[]) => void
 ): Unsubscribe {
-  const col = collection(db, 'materialAvailability');
+  const col = query(collection(db, 'materialAvailability'), limit(100));
   return onSnapshot(
     col,
     (snapshot) => {
@@ -465,10 +546,16 @@ export function subscribeAdminMaterialsStream(
             supplyFormat: customRecord.supplyFormat || 'Bulk bags or custom commercial lots',
             moq: customRecord.moq || 'Subject to seasonal availability',
             leadTimeNote: customRecord.leadTimeNote ?? legacyRecord.note ?? '',
-            image:
-              customRecord.image ||
-              legacyRecord.imageUrl ||
-              '/assets/images/bright_hero_husks_1796530132682.jpg',
+            image: (() => {
+              const candidate =
+                (customRecord.image && !customRecord.image.trim().startsWith('data:')
+                  ? customRecord.image
+                  : '') ||
+                (legacyRecord.imageUrl && !legacyRecord.imageUrl.trim().startsWith('data:')
+                  ? legacyRecord.imageUrl
+                  : '');
+              return candidate || '/assets/images/bright_hero_husks_1796530132682.jpg';
+            })(),
             imageAlt: customRecord.imageAlt || resolvedName,
             highlightBadge: customRecord.highlightBadge || 'Direct Plantation Supply',
             published: customRecord.published ?? true,
@@ -479,6 +566,10 @@ export function subscribeAdminMaterialsStream(
       onUpdate(merged);
     },
     (error) => {
+      if (isFirestoreQuotaError(error)) {
+        notifyFirestoreQuotaExceeded();
+        return;
+      }
       try {
         handleFirestoreError(error, OperationType.LIST, 'materialAvailability');
       } catch {
@@ -577,6 +668,14 @@ export async function uploadFileToR2(
   };
 }
 
+function assertNoBase64DataUri(value: string, contextLabel: string): void {
+  if (value.trim().toLowerCase().startsWith('data:')) {
+    throw new Error(
+      `Base64 images are forbidden in Firestore (${contextLabel}). Upload the image to Cloudflare R2 first.`
+    );
+  }
+}
+
 export async function migrateLegacyImageToR2Storage(
   imageUrl: string,
   folder: 'site-sections' | 'materials' | 'supply-updates',
@@ -596,13 +695,17 @@ export async function migrateLegacyImageToR2Storage(
     return trimmed;
   }
 
-  const currentUser = auth.currentUser;
-  if (!currentUser) {
+  if (!trimmed.toLowerCase().startsWith('data:')) {
     return trimmed;
   }
 
-  if (!trimmed.startsWith('data:image/')) {
-    return trimmed;
+  if (!trimmed.toLowerCase().startsWith('data:image/')) {
+    throw new Error('Inline data URIs cannot be saved to Firestore.');
+  }
+
+  const currentUser = auth.currentUser;
+  if (!currentUser) {
+    throw new Error('Administrator sign-in is required to upload photos to Cloudflare R2.');
   }
 
   const res = await fetch(trimmed);
@@ -639,7 +742,10 @@ export async function migrateLegacyImageToR2Storage(
   }
 
   const data = (await uploadRes.json()) as { url?: string };
-  return data.url || trimmed;
+  if (!data.url || data.url.trim().toLowerCase().startsWith('data:')) {
+    throw new Error('Cloudflare R2 did not return a valid hosted image URL.');
+  }
+  return data.url.trim();
 }
 
 export async function deleteR2ImageIfOwnedByApp(imageUrl: string | undefined): Promise<void> {
@@ -677,6 +783,7 @@ export async function saveMaterialAvailabilityRecord(
     'materials',
     slug
   );
+  assertNoBase64DataUri(r2ImageUrl, `materialAvailability/${slug}`);
 
   try {
     const slugTrimmed = slug;
@@ -730,13 +837,21 @@ export async function saveMaterialAvailabilityRecord(
   }
 }
 
+const CATALOG_SEEDED_KEY = 'sanduwara_catalog_seeded_v1';
+
 export async function ensureInitialCatalogInFirestoreIfEmpty(isAdminUser: boolean): Promise<void> {
   if (!isAdminUser) {
     return;
   }
+  if (typeof window !== 'undefined' && localStorage.getItem(CATALOG_SEEDED_KEY) === '1') {
+    return;
+  }
   try {
-    const snap = await getDocs(collection(db, 'materialAvailability'));
+    const snap = await getDocs(query(collection(db, 'materialAvailability'), limit(1)));
     if (!snap.empty) {
+      if (typeof window !== 'undefined') {
+        localStorage.setItem(CATALOG_SEEDED_KEY, '1');
+      }
       return;
     }
     for (const item of MATERIALS) {
@@ -761,8 +876,13 @@ export async function ensureInitialCatalogInFirestoreIfEmpty(isAdminUser: boolea
         published: true,
       });
     }
-  } catch {
-    // Non-blocking seed
+    if (typeof window !== 'undefined') {
+      localStorage.setItem(CATALOG_SEEDED_KEY, '1');
+    }
+  } catch (error) {
+    if (isFirestoreQuotaError(error)) {
+      notifyFirestoreQuotaExceeded();
+    }
   }
 }
 
@@ -786,7 +906,7 @@ export async function publishAllMaterialsToFirestoreRecords(
 export function subscribeAdminSupplyUpdatesStream(
   onUpdate: (items: SupplyUpdateRecord[]) => void
 ): Unsubscribe {
-  const q = query(collection(db, 'supplyUpdates'), orderBy('createdAt', 'desc'));
+  const q = query(collection(db, 'supplyUpdates'), orderBy('createdAt', 'desc'), limit(100));
   return onSnapshot(
     q,
     (snapshot) => {
@@ -797,6 +917,10 @@ export function subscribeAdminSupplyUpdatesStream(
       onUpdate(items);
     },
     (error) => {
+      if (isFirestoreQuotaError(error)) {
+        notifyFirestoreQuotaExceeded();
+        return;
+      }
       try {
         handleFirestoreError(error, OperationType.LIST, 'supplyUpdates');
       } catch {
@@ -823,6 +947,9 @@ export async function createSupplyUpdateRecord(draft: {
   const r2ImageUrl = draft.image?.trim()
     ? await migrateLegacyImageToR2Storage(draft.image.trim(), 'supply-updates', draft.title)
     : '';
+  if (r2ImageUrl) {
+    assertNoBase64DataUri(r2ImageUrl, 'supplyUpdates');
+  }
 
   try {
     const docRef = await addDoc(collection(db, 'supplyUpdates'), {
@@ -911,6 +1038,9 @@ export async function saveSiteSectionImageRecord(draft: {
   const r2ImageUrl = draft.imageUrl.trim()
     ? await migrateLegacyImageToR2Storage(draft.imageUrl.trim(), 'site-sections', slotId)
     : '';
+  if (r2ImageUrl) {
+    assertNoBase64DataUri(r2ImageUrl, `siteImages/${slotId}`);
+  }
 
   try {
     await setDoc(doc(db, 'siteImages', slotId), {
@@ -948,7 +1078,7 @@ export async function resetSiteSectionImageRecord(
 export function subscribeAdminSiteVideosStream(
   onUpdate: (items: SiteVideoRecord[]) => void
 ): Unsubscribe {
-  const q = query(collection(db, 'siteVideos'), orderBy('createdAt', 'desc'));
+  const q = query(collection(db, 'siteVideos'), orderBy('createdAt', 'desc'), limit(50));
   return onSnapshot(
     q,
     (snapshot) => {
@@ -963,6 +1093,10 @@ export function subscribeAdminSiteVideosStream(
       onUpdate(items);
     },
     (error) => {
+      if (isFirestoreQuotaError(error)) {
+        notifyFirestoreQuotaExceeded();
+        return;
+      }
       try {
         handleFirestoreError(error, OperationType.LIST, 'siteVideos');
       } catch {
@@ -1112,4 +1246,321 @@ export async function deleteSiteVideoRecord(
   } catch (error) {
     handleFirestoreError(error, OperationType.DELETE, `siteVideos/${videoId}`);
   }
+}
+
+const LEGACY_BASE64_CLEANED_KEY = 'sanduwara_base64_cleaned_v2';
+const LEGACY_SITE_IMAGE_FIELDS = [
+  'sectionLabel',
+  'kicker',
+  'subtitle',
+  'ctaLabel',
+  'badgeText',
+];
+
+export interface Base64CleanupReport {
+  deletedCount: number;
+  cleanedCount: number;
+  remainingCount: number;
+  error?: string;
+}
+
+function hasAnyDataUriValue(value: unknown, depth = 0): boolean {
+  if (depth > 6 || value === null || value === undefined) {
+    return false;
+  }
+  if (typeof value === 'string') {
+    return value.trim().toLowerCase().startsWith('data:');
+  }
+  if (Array.isArray(value)) {
+    return value.some((item) => hasAnyDataUriValue(item, depth + 1));
+  }
+  if (typeof value === 'object') {
+    return Object.values(value as Record<string, unknown>).some((entry) =>
+      hasAnyDataUriValue(entry, depth + 1)
+    );
+  }
+  return false;
+}
+
+function purgeBase64FromLocalStorageCache(): void {
+  if (typeof window === 'undefined') return;
+  try {
+    localStorage.removeItem('sanduwara_base64_cleaned_v1');
+
+    const rawImages = localStorage.getItem('sanduwara_site_images');
+    if (rawImages) {
+      const parsed = JSON.parse(rawImages) as Record<string, { imageUrl?: string }>;
+      if (parsed && typeof parsed === 'object') {
+        const cleaned: Record<string, unknown> = {};
+        for (const [k, v] of Object.entries(parsed)) {
+          if (v && !hasAnyDataUriValue(v)) {
+            cleaned[k] = v;
+          }
+        }
+        localStorage.setItem('sanduwara_site_images', JSON.stringify(cleaned));
+      }
+    }
+
+    const rawMats = localStorage.getItem('sanduwara_materials');
+    if (rawMats) {
+      const parsed = JSON.parse(rawMats) as { image?: string }[];
+      if (Array.isArray(parsed)) {
+        const cleaned = parsed.map((item) =>
+          item?.image?.trim().toLowerCase().startsWith('data:')
+            ? { ...item, image: '' }
+            : item
+        );
+        localStorage.setItem('sanduwara_materials', JSON.stringify(cleaned));
+      }
+    }
+  } catch {
+    // Ignore localStorage parse failures
+  }
+}
+
+export async function cleanupLegacyBase64ImagesInFirestore(
+  force = false
+): Promise<Base64CleanupReport> {
+  purgeBase64FromLocalStorageCache();
+
+  if (
+    !force &&
+    typeof window !== 'undefined' &&
+    localStorage.getItem(LEGACY_BASE64_CLEANED_KEY) === '1'
+  ) {
+    return { deletedCount: 0, cleanedCount: 0, remainingCount: 0 };
+  }
+
+  const currentUser = auth.currentUser;
+  if (!currentUser) {
+    return {
+      deletedCount: 0,
+      cleanedCount: 0,
+      remainingCount: 0,
+      error: 'Administrator sign-in is required to purge Firestore records.',
+    };
+  }
+
+  let deletedCount = 0;
+  let cleanedCount = 0;
+  let remainingCount = 0;
+  const activeSlotIds = new Set(SITE_IMAGE_SLOTS.map((s) => s.slotId));
+
+  try {
+    const [imgSnap, matSnap, upSnap, vidSnap] = await Promise.all([
+      getDocs(query(collection(db, 'siteImages'), limit(100))),
+      getDocs(query(collection(db, 'materialAvailability'), limit(100))),
+      getDocs(query(collection(db, 'supplyUpdates'), limit(100))),
+      getDocs(query(collection(db, 'siteVideos'), limit(100))),
+    ]);
+
+    for (const docSnap of imgSnap.docs) {
+      const data = docSnap.data() as Record<string, unknown>;
+      const hasLegacyFields = LEGACY_SITE_IMAGE_FIELDS.some((k) => k in data);
+      const hasBase64 = hasAnyDataUriValue(data);
+      const isUnusedLegacySlot = !activeSlotIds.has(docSnap.id) && (hasBase64 || hasLegacyFields);
+
+      if (hasBase64 || isUnusedLegacySlot) {
+        try {
+          await deleteDoc(doc(db, 'siteImages', docSnap.id));
+          deletedCount++;
+        } catch {
+          if (hasBase64) remainingCount++;
+        }
+      }
+    }
+
+    for (const docSnap of matSnap.docs) {
+      const data = docSnap.data() as Record<string, unknown>;
+      if (hasAnyDataUriValue(data)) {
+        try {
+          await deleteDoc(doc(db, 'materialAvailability', docSnap.id));
+          deletedCount++;
+        } catch {
+          remainingCount++;
+        }
+      }
+    }
+
+    for (const docSnap of upSnap.docs) {
+      const data = docSnap.data() as Record<string, unknown>;
+      if (hasAnyDataUriValue(data)) {
+        let handled = false;
+        const canClearImage =
+          typeof data.image === 'string' &&
+          data.image.trim().toLowerCase().startsWith('data:') &&
+          !hasAnyDataUriValue({ ...data, image: '' });
+        if (canClearImage) {
+          try {
+            await updateDoc(doc(db, 'supplyUpdates', docSnap.id), {
+              image: '',
+              imageAlt: '',
+              updatedAt: serverTimestamp(),
+            });
+            cleanedCount++;
+            handled = true;
+          } catch {
+            // Fall through to deleteDoc if document schema doesn't match strict rules
+          }
+        }
+        if (!handled) {
+          try {
+            await deleteDoc(doc(db, 'supplyUpdates', docSnap.id));
+            deletedCount++;
+          } catch {
+            remainingCount++;
+          }
+        }
+      }
+    }
+
+    for (const docSnap of vidSnap.docs) {
+      const data = docSnap.data() as Record<string, unknown>;
+      if (hasAnyDataUriValue(data)) {
+        try {
+          await deleteDoc(doc(db, 'siteVideos', docSnap.id));
+          deletedCount++;
+        } catch {
+          remainingCount++;
+        }
+      }
+    }
+
+    if (deletedCount > 0 || cleanedCount > 0) {
+      await notifyServerStorefrontCacheInvalidate();
+    }
+
+    if (typeof window !== 'undefined' && remainingCount === 0) {
+      localStorage.setItem(LEGACY_BASE64_CLEANED_KEY, '1');
+    }
+
+    return { deletedCount, cleanedCount, remainingCount };
+  } catch (error) {
+    if (isFirestoreQuotaError(error)) {
+      notifyFirestoreQuotaExceeded();
+    }
+    return {
+      deletedCount,
+      cleanedCount,
+      remainingCount,
+      error: error instanceof Error ? error.message : String(error),
+    };
+  }
+}
+
+export async function fetchPublicStorefrontFallback(): Promise<{
+  materials: MaterialAvailabilityRecord[];
+  updates: SupplyUpdateRecord[];
+  siteImages: Record<string, { id: string; slotId: string; page: string; section: string; title: string; imageUrl: string; imageAlt: string; contentText?: string }>;
+  videos: SiteVideoRecord[];
+  quotaExceeded: boolean;
+}> {
+  let quotaExceeded = false;
+
+  const matQuery = query(
+    collection(db, 'materialAvailability'),
+    where('published', '==', true),
+    limit(60)
+  );
+  const updatesQuery = query(
+    collection(db, 'supplyUpdates'),
+    where('published', '==', true),
+    orderBy('createdAt', 'desc'),
+    limit(40)
+  );
+  const imagesQuery = query(collection(db, 'siteImages'), limit(60));
+  const videosQuery = query(
+    collection(db, 'siteVideos'),
+    where('published', '==', true),
+    orderBy('createdAt', 'desc'),
+    limit(30)
+  );
+
+  const [matRes, upRes, imgRes, vidRes] = await Promise.allSettled([
+    getDocs(matQuery),
+    getDocs(updatesQuery),
+    getDocs(imagesQuery),
+    getDocs(videosQuery),
+  ]);
+
+  const materials: MaterialAvailabilityRecord[] = [];
+  if (matRes.status === 'fulfilled') {
+    for (const docSnap of matRes.value.docs) {
+      const data = docSnap.data() as Omit<MaterialAvailabilityRecord, 'id'> & {
+        imageUrl?: string;
+      };
+      const img = data.image || data.imageUrl || '';
+      materials.push({
+        id: docSnap.id,
+        ...data,
+        image: img.startsWith('data:') ? '' : img,
+      });
+    }
+    materials.sort((a, b) => a.name.localeCompare(b.name));
+  } else if (isFirestoreQuotaError(matRes.reason)) {
+    quotaExceeded = true;
+  }
+
+  const updates: SupplyUpdateRecord[] = [];
+  if (upRes.status === 'fulfilled') {
+    for (const docSnap of upRes.value.docs) {
+      const data = docSnap.data() as Omit<SupplyUpdateRecord, 'id'>;
+      updates.push({
+        id: docSnap.id,
+        ...data,
+        image: data.image?.startsWith('data:') ? '' : data.image,
+      });
+    }
+  } else if (isFirestoreQuotaError(upRes.reason)) {
+    quotaExceeded = true;
+  }
+
+  const siteImages: Record<string, { id: string; slotId: string; page: string; section: string; title: string; imageUrl: string; imageAlt: string; contentText?: string }> = {};
+  if (imgRes.status === 'fulfilled') {
+    for (const docSnap of imgRes.value.docs) {
+      const data = docSnap.data() as {
+        slotId?: string;
+        page?: string;
+        section?: string;
+        title?: string;
+        imageUrl?: string;
+        imageAlt?: string;
+        contentText?: string;
+      };
+      const slotKey = data.slotId || docSnap.id;
+      const url = (data.imageUrl || '').trim();
+      if (slotKey && !url.startsWith('data:') && (url || data.contentText)) {
+        siteImages[slotKey] = {
+          id: docSnap.id,
+          slotId: slotKey,
+          page: data.page || 'Home',
+          section: data.section || '',
+          title: data.title || '',
+          imageUrl: url,
+          imageAlt: data.imageAlt || '',
+          contentText: data.contentText,
+        };
+      }
+    }
+  } else if (isFirestoreQuotaError(imgRes.reason)) {
+    quotaExceeded = true;
+  }
+
+  const videos: SiteVideoRecord[] = [];
+  if (vidRes.status === 'fulfilled') {
+    for (const docSnap of vidRes.value.docs) {
+      videos.push({
+        id: docSnap.id,
+        ...(docSnap.data() as Omit<SiteVideoRecord, 'id'>),
+      });
+    }
+  } else if (isFirestoreQuotaError(vidRes.reason)) {
+    quotaExceeded = true;
+  }
+
+  if (quotaExceeded) {
+    notifyFirestoreQuotaExceeded();
+  }
+
+  return { materials, updates, siteImages, videos, quotaExceeded };
 }
